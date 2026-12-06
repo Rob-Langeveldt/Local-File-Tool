@@ -1,0 +1,161 @@
+import { describe, expect, it } from "vitest";
+import type { ClientData } from "@/lib/import/schema";
+import { SCHEMA_VERSION } from "@/lib/import/schema";
+import { TEMPLATES, TEMPLATE_BY_KEY } from "../defaults";
+import { buildLibrary, docHash } from "../library";
+import { methodRows, ruleSetFor } from "../methods";
+import { fillPlaceholders, fromMarkup, PLACEHOLDERS, sanitizeDoc, toPlain } from "../richtext";
+import { allSections, buildSections, placeholderValues } from "../sections";
+import { fromLibrary, sectionState, type TextRow } from "../state";
+
+const ic = (number: number, tpMethod: string | null, hasBenchmark = "Yes") => ({
+  key: `00000000-0000-4000-8000-00000000000${number}`,
+  number,
+  name: `Transaction ${number}`,
+  characterisationSeller: null,
+  characterisationBuyer: null,
+  tpMethod,
+  profitLevelIndicator: null,
+  tpPolicy: null,
+  hasBenchmark,
+  testedParty: null,
+  lines: [],
+});
+
+const data: ClientData = {
+  schemaVersion: SCHEMA_VERSION,
+  groupName: "Dummy Group",
+  financialYear: 2025,
+  coveredGroup: { name: "Dummy Group Netherlands", abbreviation: "DNL" },
+  entities: [],
+  activities: [],
+  competitors: [],
+  headcount: [],
+  headcountTotal: null,
+  general: [],
+  icTransactions: [ic(1, "TNMM"), ic(2, "Internal CUP", "No"), ic(3, "Cost Plus Method"), ic(4, "Resale Price Minus method"), ic(5, "Profit Split Method"), ic(6, "External CUP"), ic(7, "US: Comparable Profits Method")],
+  financialTransactions: [
+    { key: "10000000-0000-4000-8000-000000000001", code: "A1", category: "A", categoryName: "Long-term loans", lender: "DHB", borrower: "DPB", borrowerCountry: null, currency: "EUR", amountOrInterest: null, principal: null, interestRate: null, issueDate: null, maturityDate: null, fixedFloating: null, secured: null, subordinated: null, creditRatingLender: null, tpMethod: "External CUP", hasBenchmark: "Yes", purpose: null, lenderRole: null, borrowerRole: null },
+  ],
+  benchmarks: [{ transactionNumber: 1, transactionName: null, performed: "Yes", year: null, numberOfCompanies: null, maximum: null, upperQuartile: null, median: null, lowerQuartile: null, minimum: null, yearsSelected: null, comparabilityAdjustments: "Yes" }],
+  financialStatements: { financialYear: 2025, currency: "EUR", lines: [] },
+  charts: [],
+};
+
+describe("regelteksten per methode", () => {
+  it("koppelt de keuzelijst aan regelsets", () => {
+    expect(ruleSetFor("Internal CUP")).toBe("internal_cup");
+    expect(ruleSetFor("External CUP")).toBe("external_cup");
+    expect(ruleSetFor("Cost Plus Method")).toBe("cplm");
+    expect(ruleSetFor("Resale Price Minus method")).toBe("rpm");
+    expect(ruleSetFor("Profit Split Method")).toBe("psm");
+    expect(ruleSetFor("TNMM")).toBe("tnmm");
+    expect(ruleSetFor("US: Comparable Profits Method")).toBeNull();
+    expect(ruleSetFor("Other")).toBeNull();
+    expect(ruleSetFor(null)).toBeNull();
+  });
+  it("heeft voor elke rij een tekst", () => {
+    for (const set of ["internal_cup", "external_cup", "cplm", "rpm", "psm", "tnmm"] as const) {
+      for (const r of methodRows(set)) expect(TEMPLATE_BY_KEY.has(r.templateKey), r.templateKey).toBe(true);
+    }
+  });
+});
+
+describe("sectie-indeling", () => {
+  const groups = buildSections(data);
+  const sections = allSections(groups);
+
+  it("verwijst alleen naar bestaande bibliotheekteksten", () => {
+    for (const s of sections) if (s.templateKey) expect(TEMPLATE_BY_KEY.has(s.templateKey), s.templateKey).toBe(true);
+  });
+  it("heeft unieke sleutels die de database accepteert", () => {
+    const keys = sections.map((s) => s.key);
+    expect(new Set(keys).size).toBe(keys.length);
+    for (const k of keys) expect(k).toMatch(/^[a-z0-9][a-z0-9_.:-]{0,199}$/);
+  });
+  it("maakt per transactie een eigen paragraaf", () => {
+    expect(groups.filter((g) => g.id.startsWith("ic:"))).toHaveLength(7);
+    expect(groups.filter((g) => g.id.startsWith("ft:"))).toHaveLength(1);
+  });
+  it("kiest regelteksten op basis van methode en benchmark", () => {
+    const k1 = `ic:${data.icTransactions[0].key}`;
+    expect(sections.find((s) => s.key === `${k1}.method.tnmm`)?.templateKey).toBe("rule.method.tnmm.tnmm");
+    expect(sections.find((s) => s.key === `${k1}.adjustments`)?.templateKey).toBe("rule.ic.adjustments.yes");
+    const k2 = `ic:${data.icTransactions[1].key}`;
+    expect(sections.find((s) => s.key === `${k2}.method.others`)?.templateKey).toBe("rule.method.internal_cup.others");
+    expect(sections.find((s) => s.key === `${k2}.economic`)?.kind).toBe("H");
+    const k7 = `ic:${data.icTransactions[6].key}`;
+    expect(sections.find((s) => s.key === `${k7}.method.manual`)?.warning).toMatch(/geen regeltekst/);
+  });
+  it("koppelt General-vragen aan de juiste secties", () => {
+    expect(sections.find((s) => s.key === "h.ch3.restructurings")?.general).toEqual([1, 2]);
+    expect(sections.find((s) => s.key === "std.ch6.policies_intro")?.general).toEqual([3]);
+    expect(sections.find((s) => s.key === "h.ch7.tax_position")?.general).toEqual([4]);
+  });
+  it("werkt ook zonder ingelezen sheet", () => {
+    expect(buildSections(null).map((g) => g.id)).toEqual(["ch1", "ch2", "ch3", "ch4", "ch5", "ch6", "ch7"]);
+  });
+});
+
+describe("bibliotheek en invulvelden", () => {
+  it("gebruikt alleen bekende invulvelden", () => {
+    for (const t of TEMPLATES) {
+      for (const m of t.markup.matchAll(/\{([a-z_]+)\}/g)) expect(Object.keys(PLACEHOLDERS), `${t.key}: ${m[0]}`).toContain(m[1]);
+    }
+  });
+  it("vult invulvelden in", () => {
+    const v = placeholderValues(data, 2025);
+    const filled = toPlain(fillPlaceholders(fromMarkup("{klantnaam} ({afkorting}) {boekjaar} {onbekend}"), v));
+    expect(filled).toBe("Dummy Group Netherlands (DNL) 2025 {onbekend}");
+  });
+  it("standaardteksten overleven de controle op opmaak ongewijzigd", () => {
+    for (const t of TEMPLATES) {
+      const d = fromMarkup(t.markup);
+      expect(docHash(sanitizeDoc(d)!)).toBe(docHash(d));
+      expect(toPlain(sanitizeDoc(d))).toBe(toPlain(d));
+    }
+  });
+  it("een opgeslagen versie gaat voor en is geen concept meer", () => {
+    const lib = buildLibrary([{ key: "rule.method.rpm.rpm", content: { doc: fromMarkup("Nieuw") }, version: 2, updated_at: "2026-12-06T00:00:00Z" }]);
+    expect(lib.get("rule.method.rpm.rpm")?.draft).toBe(false);
+    expect(lib.get("rule.method.rpm.cplm")?.draft).toBe(true);
+    expect(toPlain(lib.get("rule.method.rpm.rpm")!.doc)).toBe("Nieuw");
+  });
+  it("negeert onbekende opmaak uit de browser", () => {
+    const d = sanitizeDoc({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "x", marks: [{ type: "link" }] }] }, { type: "codeBlock" }] });
+    expect(d).toEqual({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "x" }] }] });
+  });
+});
+
+describe("toestand van een sectie", () => {
+  const groups = buildSections(data);
+  const def = allSections(groups).find((s) => s.key === `ic:${data.icTransactions[0].key}.adjustments`)!;
+  const row = (content: unknown): TextRow => ({ section_key: def.key, content, status: "concept", version: 1, updated_at: "", carried_from: null });
+
+  it("ongewijzigde standaardtekst geeft geen meldingen", () => {
+    const lib = buildLibrary([]);
+    const s = sectionState(def, row(fromLibrary(def, lib.get(def.templateKey!)!)), lib);
+    expect([s.differs, s.newerStandard, s.basisChanged]).toEqual([false, false, false]);
+  });
+  it("ziet eigen aanpassingen en een nieuwere bibliotheektekst", () => {
+    const lib = buildLibrary([]);
+    const stored = { ...fromLibrary(def, lib.get(def.templateKey!)!), doc: fromMarkup("Eigen tekst") };
+    const newer = buildLibrary([{ key: def.templateKey!, content: { doc: fromMarkup("Nieuwe standaard") }, version: 1, updated_at: "" }]);
+    const s = sectionState(def, row(stored), newer);
+    expect(s.differs).toBe(true);
+    expect(s.newerStandard).toBe(true);
+    expect(s.basisChanged).toBe(false);
+  });
+  it("ziet dat de keuze in de sheet is veranderd", () => {
+    const lib = buildLibrary([]);
+    const stored = { doc: lib.get("rule.ic.adjustments.no")!.doc, templateKey: "rule.ic.adjustments.no", templateHash: lib.get("rule.ic.adjustments.no")!.hash, basis: "no" };
+    expect(sectionState(def, row(stored), lib).basisChanged).toBe(true);
+  });
+  it("toont een nog niet vastgelegde standaardtekst", () => {
+    const lib = buildLibrary([]);
+    const s = sectionState(def, undefined, lib);
+    expect(s.stored).toBe(false);
+    expect(s.draftTemplate).toBe(true);
+    expect(toPlain(s.doc)).toMatch(/comparability adjustments have been applied/);
+  });
+});

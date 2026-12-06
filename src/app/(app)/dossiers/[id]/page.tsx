@@ -127,6 +127,16 @@ export default async function DossierPage({ params, searchParams }: PageProps<"/
         <Alert tone="info">Je hebt leesrechten: je kunt dit dossier inzien maar niet wijzigen.</Alert>
       ) : null}
 
+      <Card title="Teksten van de local file">
+        <p className="mb-3 text-sm text-gray-600">
+          Bewerk per hoofdstuk en per transactie de teksten die in het Word-rapport komen. Teksten blijven bij een nieuw
+          jaar behouden.
+        </p>
+        <Link href={`/dossiers/${id}/teksten`} className="inline-block rounded bg-petrol px-4 py-2 text-sm font-semibold text-white hover:bg-petrol-dark">
+          Teksten openen
+        </Link>
+      </Card>
+
       <Card title="Dossiergegevens">
         <StatusForm id={dossier.id} status={dossier.status} version={dossier.version} disabled={!holdsLock} />
       </Card>

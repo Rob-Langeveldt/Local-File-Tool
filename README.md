@@ -125,3 +125,11 @@ psql -d lf_test -v ON_ERROR_STOP=1 \
 ```
 
 Gebruik `auth_stub.sql` nooit in Supabase zelf.
+
+## Teksten (onderdeel 2)
+
+- Indeling per dossier: `src/lib/texts/sections.ts` (hoofdstukken, per IC- en per financiële transactie). Soorten: S standaardtekst, R regeltekst (afhankelijk van methode of benchmarkkeuze, zie `methods.ts`), H handmatig.
+- Ingebouwde teksten: `src/lib/texts/defaults.ts`. De superuser past ze aan via Beheer > Tekstbibliotheek (tabel `text_templates`, migratie `20261206160000_text_templates.sql`).
+- Opent een bewerker met vergrendeling de tekstpagina, dan worden ontbrekende S/R-teksten in het dossier vastgelegd. Latere bibliotheekwijzigingen veranderen een dossier niet stil: de sectie toont "nieuwere standaardtekst".
+- Invulvelden zoals `{klantnaam}` en `{afkorting}` blijven in de opgeslagen tekst staan en worden bij weergave (en straks in Word) gevuld.
+- Database-test: `supabase/tests/text_templates_test.sql`.

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireEditor } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { ensureLock } from "@/lib/dossier-lock";
 import { parseClientDataSheet } from "@/lib/import/parse";
 import { assignKeys } from "@/lib/import/match";
 import { readClientData } from "@/lib/import/load";
@@ -12,24 +13,6 @@ import type { FormState } from "@/app/login/actions";
 
 const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
 const UUID = /^[0-9a-f-]{36}$/i;
-
-type Supa = Awaited<ReturnType<typeof createClient>>;
-
-/**
- * Vergrendeling (opnieuw) pakken voordat we schrijven. Is het dossier vrij of
- * al van jou, dan lukt dat altijd; zo faalt een actie niet alleen omdat de
- * hartslag even wegviel. Werkt een collega erin, dan krijg je diens naam terug.
- */
-async function ensureLock(supabase: Supa, dossierId: string): Promise<string | null> {
-  const { data, error } = await supabase.rpc("acquire_dossier_lock", { p_dossier_id: dossierId });
-  if (error) {
-    console.error("acquire_dossier_lock", error.code, error.message);
-    return "De vergrendeling kon niet worden gecontroleerd.";
-  }
-  const lock = (data as { acquired: boolean; holder_name: string }[] | null)?.[0];
-  if (!lock?.acquired) return `${lock?.holder_name ?? "Een collega"} werkt nu in dit dossier.`;
-  return null;
-}
 
 export async function uploadImport(_prev: FormState, formData: FormData): Promise<FormState> {
   await requireEditor();

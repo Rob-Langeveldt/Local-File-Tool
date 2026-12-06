@@ -16,6 +16,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
             <Link href="/" className="hover:underline">Dossiers</Link>
             {user.isSuperuser ? (
               <>
+                <Link href="/beheer/teksten" className="hover:underline">Tekstbibliotheek</Link>
                 <Link href="/beheer/gebruikers" className="hover:underline">Gebruikers</Link>
                 <Link href="/beheer/audit" className="hover:underline">Audit-log</Link>
               </>
