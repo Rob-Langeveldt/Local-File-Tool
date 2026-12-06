@@ -1,0 +1,15 @@
+@import "tailwindcss";
+
+/* Borgen Tax huisstijl: petrol #00596F en antraciet #3E3D40 (uit het Word-sjabloon). */
+@theme {
+  --color-petrol: #00596f;
+  --color-petrol-dark: #00444f;
+  --color-petrol-light: #e6f0f2;
+  --color-antraciet: #3e3d40;
+  --font-sans: Arial, Helvetica, sans-serif;
+}
+
+body {
+  background: #f6f7f8;
+  color: var(--color-antraciet);
+}

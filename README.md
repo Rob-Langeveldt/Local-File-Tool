@@ -1,3 +1,95 @@
 # Borgen Tax · Local File tool
 
-Webapp voor transfer pricing Local File documentatie. De code staat op de branch `fundament` tot die is goedgekeurd.
+Webapp voor het opstellen van transfer pricing Local Files. Deze versie bevat het
+**fundament**: inloggen, gebruikersbeheer, klanten, dossiers en vergrendeling per
+dossier. Import van de client data sheet en het genereren van Word volgen in
+latere fasen.
+
+> Nooit klantdata, client data sheets, Word-bestanden of huisstijlbestanden in
+> deze repository zetten. `.gitignore` blokkeert de gangbare bestandstypen.
+
+## Wat het fundament doet
+
+- **Alleen op uitnodiging.** De superuser nodigt collega's uit; alleen adressen op
+  `@borgentax.nl` worden geaccepteerd (gecontroleerd in de app én in de database).
+- **Verplichte MFA.** Na het wachtwoord koppelt iedereen een authenticator-app
+  (TOTP). Zonder MFA geeft de database geen enkele rij terug.
+- **Rollen.** Superuser (alles), Bewerker (dossiers aanmaken en bewerken), Lezer
+  (alleen inzien).
+- **Gebruikersbeheer** voor de superuser: uitnodigen, rol wijzigen, blokkeren,
+  MFA resetten, verwijderen. De laatste actieve superuser kan zichzelf niet
+  buitensluiten.
+- **Vergrendeling per dossier.** Wie een dossier opent, krijgt de vergrendeling.
+  Collega's zien "*naam* werkt sinds *tijd* in dit dossier" en kunnen alleen
+  inzien. De vergrendeling vervalt automatisch 2 minuten nadat de browser stopt
+  met hartslagen (venster dicht, of 20 minuten geen activiteit). De superuser
+  kan een vergrendeling geforceerd vrijgeven.
+- **Audit-log** van inloggen-gerelateerd beheer, wijzigingen aan klanten en
+  dossiers en alle vergrendelingen.
+
+## Techniek
+
+| Onderdeel | Keuze |
+| --- | --- |
+| Webapp | Next.js 16 (App Router), TypeScript, Tailwind |
+| Database en inloggen | Supabase (PostgreSQL, Auth met TOTP-MFA), regio Frankfurt |
+| Hosting | Vercel, functieregio Frankfurt (`fra1`), eigen domein |
+| Later aan te zetten | Inloggen via Microsoft 365 (Entra ID) via Supabase; gebruikers zijn op e-mailadres gekoppeld |
+
+Beveiliging zit in twee lagen: de app controleert sessie, MFA en rol
+(`src/lib/auth.ts`), en de database dwingt hetzelfde af met Row Level Security
+(`supabase/migrations`). De geheime Supabase-sleutel wordt alleen op de server
+gebruikt, uitsluitend in beheeracties die eerst controleren dat de aanroeper
+superuser is.
+
+## Inrichten (eenmalig)
+
+1. **Supabase-project** in regio *Central EU (Frankfurt)*.
+2. **Database**: voer `supabase/migrations/20261206000000_foundation.sql` uit in
+   *SQL Editor*.
+3. **Authentication > Sign In / Providers**: *Allow new users to sign up* uit;
+   e-mail aan.
+4. **Authentication > Multi-Factor**: TOTP aan.
+5. **Authentication > URL Configuration**: *Site URL* = het eigen domein;
+   *Redirect URLs* = `https://<domein>/auth/confirm`.
+6. **Authentication > Email Templates**: laat de links in *Invite user* en
+   *Reset password* naar de app wijzen:
+   - Invite: `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=invite&next=/account/wachtwoord`
+   - Reset: `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery&next=/account/wachtwoord`
+7. **Authentication > SMTP**: stel een eigen mailserver in (de ingebouwde
+   Supabase-mail is beperkt tot een paar berichten per uur).
+8. **Vercel**: importeer deze repository, zet de functieregio op Frankfurt en
+   vul de omgevingsvariabelen uit `.env.example` in. Koppel het eigen domein.
+9. **Eerste superuser**: nodig jezelf uit via Supabase *Authentication > Users >
+   Invite user*, en voer daarna in de SQL Editor uit:
+   `update public.profiles set role = 'superuser' where email = '<jouw adres>';`
+
+## Ontwikkelen
+
+```bash
+npm install
+cp .env.example .env.local   # vul de waarden van een test-project in
+npm run dev
+```
+
+Controles:
+
+```bash
+npx tsc --noEmit && npm run lint && npm run build
+```
+
+### Databasetests
+
+`supabase/tests/foundation_test.sql` test de domeinbeperking, MFA-eis, rollen,
+vergrendeling en audit-log tegen een kale PostgreSQL 16, met een nagebootst
+auth-schema (`supabase/tests/auth_stub.sql`):
+
+```bash
+createdb lf_test
+psql -d lf_test -v ON_ERROR_STOP=1 \
+  -f supabase/tests/auth_stub.sql \
+  -f supabase/migrations/20261206000000_foundation.sql \
+  -f supabase/tests/foundation_test.sql
+```
+
+Gebruik `auth_stub.sql` nooit in Supabase zelf.
