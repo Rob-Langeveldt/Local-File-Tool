@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { Card } from "@/components/ui";
+import { Alert, Card } from "@/components/ui";
 import { formatSince } from "@/lib/format";
 import { isLockActive } from "@/lib/locks";
 import { NewClientForm, NewDossierForm } from "./new-forms";
@@ -17,7 +17,8 @@ type DossierRow = {
   dossier_locks: { user_id: string; acquired_at: string; heartbeat_at: string; profiles: { full_name: string | null; email: string } | null } | null;
 };
 
-export default async function DossiersPage() {
+export default async function DossiersPage({ searchParams }: PageProps<"/">) {
+  const { vrijgegeven } = await searchParams;
   const user = await getCurrentUser();
   const supabase = await createClient();
   const [{ data: dossiers }, { data: clients }] = await Promise.all([
@@ -32,6 +33,16 @@ export default async function DossiersPage() {
   return (
     <div className="flex flex-col gap-8">
       <h1 className="text-2xl font-bold text-petrol">Dossiers</h1>
+
+      {typeof vrijgegeven === "string" ? (() => {
+        const d = dossiers?.find((x) => x.id === vrijgegeven);
+        return (
+          <Alert tone="success">
+            {d ? <>Dossier <strong>{d.clients?.name} · {d.fiscal_year}</strong> is gesloten</> : "Het dossier is gesloten"} en vrijgegeven:
+            collega&apos;s kunnen er nu in werken. Je wijzigingen waren al opgeslagen.
+          </Alert>
+        );
+      })() : null}
 
       <Card>
         {dossiers && dossiers.length > 0 ? (

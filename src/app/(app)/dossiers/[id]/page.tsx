@@ -114,7 +114,8 @@ export default async function DossierPage({ params, searchParams }: PageProps<"/
 
       {holdsLock ? (
         <Alert tone="info">
-          Jij werkt in dit dossier. Collega&apos;s kunnen het zolang alleen inzien.
+          Jij werkt in dit dossier. Collega&apos;s kunnen het zolang alleen inzien. Alles wordt direct opgeslagen; klik
+          onderaan op &lsquo;Dossier sluiten en vrijgeven&rsquo; als je klaar bent.
         </Alert>
       ) : lock ? (
         <Alert tone="warning">
@@ -170,7 +171,7 @@ export default async function DossierPage({ params, searchParams }: PageProps<"/
         {holdsLock ? (
           <form action={releaseLock}>
             <input type="hidden" name="id" value={id} />
-            <Button type="submit" variant="secondary">Klaar, dossier vrijgeven</Button>
+            <Button type="submit" variant="secondary">Dossier sluiten en vrijgeven voor collega&apos;s</Button>
           </form>
         ) : null}
         {user.isSuperuser && lock && !holdsLock ? (

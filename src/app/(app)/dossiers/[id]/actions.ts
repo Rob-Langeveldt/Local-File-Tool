@@ -38,7 +38,7 @@ export async function releaseLock(formData: FormData) {
   const id = String(formData.get("id") ?? "");
   const supabase = await createClient();
   await supabase.rpc("release_dossier_lock", { p_dossier_id: id });
-  redirect("/");
+  redirect(`/?vrijgegeven=${encodeURIComponent(id)}`);
 }
 
 export async function forceReleaseLock(formData: FormData) {
