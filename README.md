@@ -32,8 +32,8 @@ latere fasen.
 | Onderdeel | Keuze |
 | --- | --- |
 | Webapp | Next.js 16 (App Router), TypeScript, Tailwind |
-| Database en inloggen | Supabase (PostgreSQL, Auth met TOTP-MFA), regio Frankfurt |
-| Hosting | Vercel, functieregio Frankfurt (`fra1`), eigen domein |
+| Database en inloggen | Supabase (PostgreSQL, Auth met TOTP-MFA), regio West EU (Ierland) |
+| Hosting | Vercel, functieregio Dublin (`dub1`, vastgelegd in `vercel.json`), eigen domein |
 | Later aan te zetten | Inloggen via Microsoft 365 (Entra ID) via Supabase; gebruikers zijn op e-mailadres gekoppeld |
 
 Beveiliging zit in twee lagen: de app controleert sessie, MFA en rol
@@ -44,7 +44,7 @@ superuser is.
 
 ## Inrichten (eenmalig)
 
-1. **Supabase-project** in regio *Central EU (Frankfurt)*.
+1. **Supabase-project** in een EU-regio (gekozen: *West EU (Ireland)*).
 2. **Database**: voer `supabase/migrations/20261206000000_foundation.sql` uit in
    *SQL Editor*.
 3. **Authentication > Sign In / Providers**: *Allow new users to sign up* uit;
@@ -58,7 +58,7 @@ superuser is.
    - Reset: `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery&next=/account/wachtwoord`
 7. **Authentication > SMTP**: stel een eigen mailserver in (de ingebouwde
    Supabase-mail is beperkt tot een paar berichten per uur).
-8. **Vercel**: importeer deze repository, zet de functieregio op Frankfurt en
+8. **Vercel**: importeer deze repository (functieregio Dublin staat in `vercel.json`) en
    vul de omgevingsvariabelen uit `.env.example` in. Koppel het eigen domein.
 9. **Eerste superuser**: nodig jezelf uit via Supabase *Authentication > Users >
    Invite user*, en voer daarna in de SQL Editor uit:
