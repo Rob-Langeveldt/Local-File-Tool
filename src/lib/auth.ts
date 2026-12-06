@@ -29,11 +29,18 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser> => {
   const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
   if (aal?.currentLevel !== "aal2") redirect("/mfa");
 
-  const { data: profile } = await supabase
+  const { data: profile, error } = await supabase
     .from("profiles")
     .select("id, email, full_name, role, is_active")
     .eq("id", user.id)
     .maybeSingle();
+
+  // Een databasefout is iets anders dan een geblokkeerd account: niet uitloggen,
+  // maar een foutmelding tonen zodat de oorzaak zichtbaar is.
+  if (error) {
+    console.error("Profiel lezen mislukt", error.code, error.message);
+    throw new Error(`Je profiel kon niet worden gelezen (${error.code ?? "onbekend"}).`);
+  }
 
   if (!profile || !profile.is_active) {
     await supabase.auth.signOut();

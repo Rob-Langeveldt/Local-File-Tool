@@ -45,7 +45,7 @@ superuser is.
 ## Inrichten (eenmalig)
 
 1. **Supabase-project** in een EU-regio (gekozen: *West EU (Ireland)*).
-2. **Database**: voer `supabase/migrations/20261206000000_foundation.sql` uit in
+2. **Database**: voer alle bestanden in `supabase/migrations/` op volgorde uit in
    *SQL Editor*.
 3. **Authentication > Sign In / Providers**: *Allow new users to sign up* uit;
    e-mail aan.
@@ -89,6 +89,7 @@ createdb lf_test
 psql -d lf_test -v ON_ERROR_STOP=1 \
   -f supabase/tests/auth_stub.sql \
   -f supabase/migrations/20261206000000_foundation.sql \
+  -f supabase/migrations/20261206120000_explicit_grants.sql \
   -f supabase/tests/foundation_test.sql
 ```
 

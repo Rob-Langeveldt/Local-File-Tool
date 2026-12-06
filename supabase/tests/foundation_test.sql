@@ -111,4 +111,15 @@ do $$ begin
   exception when insufficient_privilege then raise notice 'ok: eigen rol wijzigen geweigerd';
   end;
 end $$;
+-- 13. Superuser met MFA leest eigen profiel (regressie: ontbrekende rechten)
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a','aal2');
+select pg_temp.check((select role from public.profiles where id = auth.uid())='superuser', 'superuser leest eigen profiel');
+
+-- 14. Beheerserver (service_role) kan profielen en log bijwerken
+reset role;
+set role service_role;
+update public.profiles set full_name = 'Gewijzigd' where email='bart@borgentax.nl';
+insert into public.audit_log (action) values ('test');
+select pg_temp.check((select full_name from public.profiles where email='bart@borgentax.nl')='Gewijzigd', 'service_role beheert profielen');
+reset role;
 \echo ALLE TESTS GESLAAGD

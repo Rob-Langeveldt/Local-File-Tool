@@ -1,37 +1,19 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useActionState, useEffect, useRef, useState } from "react";
+import { verifyMfaCode, type MfaState } from "./actions";
 import { createClient } from "@/lib/supabase/client";
 import { Alert, Button, Field, Input } from "@/components/ui";
 
 function CodeForm({ factorId, next, label }: { factorId: string; next: string; label: string }) {
-  const router = useRouter();
-  const [code, setCode] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
-
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    setPending(true);
-    setError(null);
-    const supabase = createClient();
-    const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId, code: code.trim() });
-    if (error) {
-      setError("De code klopt niet of is verlopen. Probeer de nieuwste code uit je app.");
-      setPending(false);
-      return;
-    }
-    router.replace(next);
-    router.refresh();
-  }
-
+  const [state, action, pending] = useActionState<MfaState, FormData>(verifyMfaCode, {});
   return (
-    <form onSubmit={submit} className="flex flex-col gap-4">
-      {error ? <Alert tone="error">{error}</Alert> : null}
+    <form action={action} className="flex flex-col gap-4">
+      {state.error ? <Alert tone="error">{state.error}</Alert> : null}
+      <input type="hidden" name="factor_id" value={factorId} />
+      <input type="hidden" name="next" value={next} />
       <Field label={label}>
         <Input
-          value={code}
-          onChange={(e) => setCode(e.target.value)}
+          name="code"
           inputMode="numeric"
           autoComplete="one-time-code"
           pattern="[0-9]{6}"
@@ -40,7 +22,7 @@ function CodeForm({ factorId, next, label }: { factorId: string; next: string; l
           autoFocus
         />
       </Field>
-      <Button type="submit" disabled={pending || code.length !== 6}>Bevestigen</Button>
+      <Button type="submit" disabled={pending}>{pending ? "Bezig…" : "Bevestigen"}</Button>
     </form>
   );
 }
