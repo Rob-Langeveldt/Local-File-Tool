@@ -87,6 +87,18 @@ describe("client data sheet import", () => {
     expect(base.report.items.filter((i) => i.message.includes("Opgegeven aantal"))).toEqual([]);
   });
 
+  it("werkt ook als formules geen opgeslagen uitkomst hebben", async () => {
+    const withResults = await parseClientDataSheet(await buildFixture({ pad: 2 }));
+    const without = await parseClientDataSheet(await buildFixture({ pad: 2, noFormulaResults: true }));
+    expect(without.data!.icTransactions.map((t) => [t.number, t.name, t.lines.length])).toEqual(
+      withResults.data!.icTransactions.map((t) => [t.number, t.name, t.lines.length]),
+    );
+    expect(without.data!.financialTransactions.map((f) => [f.code, f.categoryName])).toEqual(
+      withResults.data!.financialTransactions.map((f) => [f.code, f.categoryName]),
+    );
+    expect(without.data!.financialStatements.lines.find((l) => l.key === "revenue")?.value).toBe(10000000);
+  });
+
   it("waarschuwt als het opgegeven aantal niet klopt", async () => {
     const r = await parseClientDataSheet(await buildFixture({ declaredIc: 5, declaredFt: 1 }));
     const msgs = r.report.items.map((i) => i.message);

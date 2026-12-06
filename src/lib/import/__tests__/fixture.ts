@@ -13,6 +13,8 @@ export type FixtureOptions = {
   declaredIc?: number;
   declaredFt?: number;
   omitSheet?: string;
+  /** Formules zonder opgeslagen uitkomst, zoals sommige programma's (niet Excel) opslaan. */
+  noFormulaResults?: boolean;
 };
 
 const PNG_1PX = Buffer.from(
@@ -39,6 +41,7 @@ export const DEFAULT_FT: NonNullable<FixtureOptions["ftCategories"]> = [
 
 export async function buildFixture(opts: FixtureOptions = {}): Promise<Buffer> {
   const pad = opts.pad ?? 0;
+  const fx = <T,>(formula: string, result: T) => (opts.noFormulaResults ? { formula } : { formula, result }) as ExcelJS.CellFormulaValue;
   const wb = new ExcelJS.Workbook();
   const sheet = (name: string) => (opts.omitSheet === name ? new ExcelJS.Workbook().addWorksheet(name) : wb.addWorksheet(name));
   const padRows = (ws: ExcelJS.Worksheet, row: number) => {
@@ -158,7 +161,7 @@ export async function buildFixture(opts: FixtureOptions = {}): Promise<Buffer> {
     ws.getCell(h + 5, 11).value = 1000000;
     let r = h + 8;
     tx.forEach((t, i) => {
-      ws.getCell(r, 2).value = i === 0 ? 1 : { formula: `B${r - 1}+1`, result: i + 1 };
+      ws.getCell(r, 2).value = i === 0 ? 1 : fx(`B${r - 1}+1`, i + 1);
       ws.getCell(r, 3).value = t.name;
       ws.getCell(r, 13).value = "Service provider";
       ws.getCell(r, 15).value = "Service recipient";
@@ -176,7 +179,7 @@ export async function buildFixture(opts: FixtureOptions = {}): Promise<Buffer> {
       r += t.lines.length + 6 + pad;
     });
     // leeg sjabloonblok
-    ws.getCell(r, 2).value = { formula: `B${r - 1}+1`, result: tx.length + 1 };
+    ws.getCell(r, 2).value = fx(`B${r - 1}+1`, tx.length + 1);
     ws.getCell(r, 4).value = "N/a";
   }
 
@@ -205,7 +208,7 @@ export async function buildFixture(opts: FixtureOptions = {}): Promise<Buffer> {
       for (let j = 0; j < size; j++) {
         const row = r + j;
         const l = cat.lines[j];
-        ws.getCell(row, 2).value = { formula: `IF(E${row}="","","${letter}${j + 1}")`, result: l || j === 0 ? `${letter}${j + 1}` : "" };
+        ws.getCell(row, 2).value = fx(`IF(E${row}="","","${letter}${j + 1}")`, l || j === 0 ? `${letter}${j + 1}` : "");
         if (j === 0) {
           ws.getCell(row, 3).value = cat.name;
           ws.getCell(row, 31).value = "External CUP";
@@ -238,7 +241,7 @@ export async function buildFixture(opts: FixtureOptions = {}): Promise<Buffer> {
     const tx = opts.icTransactions ?? DEFAULT_IC;
     tx.forEach((t, i) => {
       ws.getCell(r, 2).value = "Intercompany Transactions";
-      ws.getCell(r + 1, 2).value = { formula: "x", result: i + 1 };
+      ws.getCell(r + 1, 2).value = fx("x", i + 1);
       ws.getCell(r + 1, 3).value = { formula: "x", result: t.name };
       ws.getCell(r + 2, 9).value = "Explanation data entry";
       ws.getCell(r + 3, 3).value = "Has a benchmark study been performed for this transaction?";
@@ -270,7 +273,7 @@ export async function buildFixture(opts: FixtureOptions = {}): Promise<Buffer> {
     ws.getCell(r, 2).value = "Abbreviated financial statement";
     ws.getCell(r, 12).value = "Explanation data entry";
     ws.getCell(r + 1, 3).value = "Financial year:";
-    ws.getCell(r + 1, 9).value = { formula: "x", result: 2025 };
+    ws.getCell(r + 1, 9).value = fx("x", 2025);
     ws.getCell(r + 2, 3).value = "Currency";
     ws.getCell(r + 2, 9).value = "EUR";
     ws.getCell(r + 2, 12).value = "Please provide the consolidated figures";

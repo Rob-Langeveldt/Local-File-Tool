@@ -1,4 +1,5 @@
 import ExcelJS, { type Worksheet } from "exceljs";
+import JSZip from "jszip";
 import {
   SCHEMA_VERSION,
   clientDataSchema,
@@ -54,14 +55,22 @@ export type ParseResult = { data: ClientData | null; report: ImportReport };
 
 export async function parseClientDataSheet(input: ArrayBuffer | Uint8Array): Promise<ParseResult> {
   const ctx = new Ctx();
-  const wb = new ExcelJS.Workbook();
+  const buf = input instanceof Uint8Array ? input : new Uint8Array(input);
+  let wb: ExcelJS.Workbook;
+  let imagesReadable = true;
   try {
-    const buf = input instanceof Uint8Array ? input : new Uint8Array(input);
-    // exceljs verwacht een Node-buffer
-    await wb.xlsx.load(Buffer.from(buf.buffer, buf.byteOffset, buf.byteLength) as unknown as ArrayBuffer);
+    wb = await loadWorkbook(buf);
   } catch {
-    ctx.add("error", "-", "Het bestand kon niet worden gelezen. Gebruik een .xlsx-bestand (geen .xls of .xlsm met wachtwoord).");
-    return { data: null, report: emptyReport(ctx) };
+    // exceljs struikelt over sommige tekeningen/vormen (bv. geplakte SmartArt).
+    // Probeer opnieuw zonder tekeningen: de gegevens zelf zijn dan wel leesbaar.
+    try {
+      wb = await loadWorkbook(await stripDrawings(buf));
+      imagesReadable = false;
+      ctx.add("warning", "Charts", "De afbeeldingen/vormen in het bestand konden niet worden gelezen; de gegevens wel. Controleer de organogrammen handmatig.");
+    } catch {
+      ctx.add("error", "-", "Het bestand kon niet worden gelezen. Gebruik een .xlsx-bestand (geen .xls of .xlsm met wachtwoord).");
+      return { data: null, report: emptyReport(ctx) };
+    }
   }
 
   const sheets = {} as Record<SheetKey, Worksheet | undefined>;
@@ -81,7 +90,7 @@ export async function parseClientDataSheet(input: ArrayBuffer | Uint8Array): Pro
   const statements = sheets.statements
     ? parseStatements(sheets.statements, ctx)
     : { financialYear: null, currency: null, lines: [] };
-  const charts = sheets.charts ? parseCharts(sheets.charts, ctx) : [];
+  const charts = sheets.charts && imagesReadable ? parseCharts(sheets.charts, ctx) : [];
 
   // Kruiscontroles
   if (intro.financialYear && statements.financialYear && intro.financialYear !== statements.financialYear) {
@@ -127,6 +136,28 @@ export async function parseClientDataSheet(input: ArrayBuffer | Uint8Array): Pro
   };
 }
 
+async function loadWorkbook(buf: Uint8Array): Promise<ExcelJS.Workbook> {
+  const wb = new ExcelJS.Workbook();
+  // exceljs verwacht een Node-buffer
+  await wb.xlsx.load(Buffer.from(buf.buffer, buf.byteOffset, buf.byteLength) as unknown as ArrayBuffer);
+  return wb;
+}
+
+async function stripDrawings(buf: Uint8Array): Promise<Uint8Array> {
+  const zip = await JSZip.loadAsync(buf);
+  for (const name of Object.keys(zip.files)) {
+    if (/^xl\/drawings\//.test(name)) zip.remove(name);
+    else if (/^xl\/worksheets\/_rels\/.*\.rels$/.test(name)) {
+      const xml = await zip.file(name)!.async("string");
+      zip.file(name, xml.replace(/<Relationship [^>]*relationships\/drawing"[^>]*\/>/g, ""));
+    } else if (/^xl\/worksheets\/sheet\d+\.xml$/.test(name)) {
+      const xml = await zip.file(name)!.async("string");
+      zip.file(name, xml.replace(/<drawing [^>]*\/>/g, ""));
+    }
+  }
+  return zip.generateAsync({ type: "uint8array" });
+}
+
 function emptyReport(ctx: Ctx): ImportReport {
   return {
     items: ctx.items,
@@ -158,6 +189,27 @@ function rowsUntil(ws: Worksheet, start: number, stop: RegExp, maxCol: number): 
     rows.push(r);
   }
   return rows;
+}
+
+/**
+ * Eerste rij na de voorbeeldregels: na het label "Example" in de #-kolom
+ * volgen voorbeeldregels tot de eerste lege rij. Zonder label: direct na de kop.
+ */
+function endOfExamples(ws: Worksheet, headerRow: number, labelCol: number, dataCols: number[]): number {
+  let r = headerRow + 1;
+  const limit = Math.min(ws.rowCount, headerRow + 15);
+  let ex = -1;
+  for (let k = r; k <= limit; k++) {
+    const v = asText(at(ws, k, labelCol));
+    if (v && STOP.test(normLabel(v))) {
+      ex = k;
+      break;
+    }
+  }
+  if (ex < 0) return r;
+  r = ex + 1;
+  while (r <= ws.rowCount && !rowIsEmpty(ws, r, dataCols)) r++;
+  return r;
 }
 
 function rowIsEmpty(ws: Worksheet, r: number, cols: number[]): boolean {
@@ -347,13 +399,24 @@ function parseIc(ws: Worksheet, ctx: Ctx): IcTransaction[] {
   const numberCol = c("number") ?? header.col - 1;
   const lineCols = ["seller", "buyer", "amount"].map(c).filter(Boolean);
 
-  // Blokken beginnen bij een rij met een volgnummer in de #-kolom.
-  type Block = { number: number; rows: number[] };
+  // Een blok (transactie) begint bij een volgnummer in de #-kolom, of bij een
+  // nieuwe transactienaam. Het volgnummer is in de sheet een formule; ontbreekt
+  // de uitkomst, dan volgt het nummer uit de volgorde.
+  const exampleEnd = endOfExamples(ws, header.row, numberCol, [c("name"), ...lineCols].filter(Boolean));
+  type Block = { number: number; rows: number[]; name: string | null };
   const blocks: Block[] = [];
-  for (let r = header.row + 1; r <= ws.rowCount; r++) {
+  for (let r = exampleEnd; r <= ws.rowCount; r++) {
     const n = asInt(at(ws, r, numberCol));
-    if (n !== null && n > 0) blocks.push({ number: n, rows: [r] });
-    else if (blocks.length) blocks[blocks.length - 1].rows.push(r);
+    const name = c("name") ? asText(at(ws, r, c("name"))) : null;
+    const cur = blocks[blocks.length - 1];
+    if ((n !== null && n > 0) || (name !== null && (!cur || cur.name !== null))) {
+      blocks.push({ number: n !== null && n > 0 ? n : (cur?.number ?? 0) + 1, rows: [r], name });
+    } else if (cur) {
+      cur.rows.push(r);
+      if (name && !cur.name) cur.name = name;
+    } else if (!rowIsEmpty(ws, r, lineCols)) {
+      blocks.push({ number: 1, rows: [r], name });
+    }
   }
 
   const out: IcTransaction[] = [];
@@ -468,9 +531,8 @@ function parseFt(ws: Worksheet, ctx: Ctx): FinancialTransaction[] {
     return v;
   };
 
-  // Voorbeeldregels overslaan: begin bij de eerste rij met een code (A1, B1, ...).
-  let start = header.row + 1;
-  while (start <= ws.rowCount && !CODE.test(asText(at(ws, start, codeCol)) ?? "")) start++;
+  // Voorbeeldregels overslaan.
+  const start = endOfExamples(ws, header.row, codeCol, [c("name"), ...lineCols].filter(Boolean));
 
   type Cat = { letter: string; name: string | null; method: string | null; benchmark: string | null; count: number; firstRow: number };
   const cats: Cat[] = [];
@@ -555,7 +617,7 @@ function parseBenchmarks(ws: Worksheet, ctx: Ctx): ClientData["benchmarks"] {
       return h ? (valueRightOf(ws, h.row, h.col, expl)?.value ?? null) : null;
     };
     const b = {
-      transactionNumber: asInt(at(ws, s.row + 1, s.col)),
+      transactionNumber: asInt(at(ws, s.row + 1, s.col)) ?? i + 1,
       transactionName: asText(at(ws, s.row + 1, s.col + 1)),
       performed: asText(val(/^has a benchmark study been performed/)),
       year: asText(val(/when has the benchmark/)),
@@ -606,8 +668,9 @@ function parseStatements(ws: Worksheet, ctx: Ctx): ClientData["financialStatemen
   const expl = explanationCol(ws);
   const fy = findFirst(ws, /^financial year/, { maxCol: expl - 1 });
   const fyVal = fy ? valueRightOf(ws, fy.row, fy.col, expl) : null;
-  const valueCol = fyVal?.col;
   const cur = findFirst(ws, /^currency$/, { maxCol: expl - 1 });
+  // Het boekjaar is in de sheet een formule; zonder uitkomst de kolom van de valuta gebruiken.
+  const valueCol = fyVal?.col ?? (cur ? valueRightOf(ws, cur.row, cur.col, expl)?.col : undefined);
   const desc = findFirst(ws, /^description$/, { maxCol: expl - 1 });
   if (!desc || !valueCol) {
     ctx.add("warning", ws.name, "Opzet van de jaarcijfers niet herkend (labels 'Financial year' en 'Description').");
