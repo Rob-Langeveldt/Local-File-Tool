@@ -9,20 +9,36 @@ const pct = (v: number | null) => (v === null ? "–" : pf.format(v));
 const t = (v: string | null) => v ?? "–";
 const date = (v: string | null) => (v ? v.split("-").reverse().join("-") : "–");
 
-function Table({ head, rows }: { head: string[]; rows: ReactNode[][] }) {
+type Col = { label: string; width?: string; right?: boolean };
+
+/**
+ * Tabel met optioneel vaste kolombreedtes (dan staan kolommen in opeenvolgende
+ * tabellen exact onder elkaar) en rechts uitgelijnde getallen.
+ */
+function Table({ head, rows, fixed }: { head: (string | Col)[]; rows: ReactNode[][]; fixed?: boolean }) {
   if (rows.length === 0) return <p className="text-sm text-gray-500">Niets ingevuld.</p>;
+  const cols: Col[] = head.map((h) => (typeof h === "string" ? { label: h } : h));
   return (
     <div className="overflow-x-auto">
-      <table className="min-w-full text-left text-sm">
+      <table className={`w-full text-left text-sm ${fixed ? "table-fixed" : ""}`}>
+        {fixed ? (
+          <colgroup>
+            {cols.map((c) => <col key={c.label} style={c.width ? { width: c.width } : undefined} />)}
+          </colgroup>
+        ) : null}
         <thead>
           <tr className="border-b border-gray-300 text-xs uppercase text-gray-500">
-            {head.map((h) => <th key={h} className="px-2 py-1 font-semibold whitespace-nowrap">{h}</th>)}
+            {cols.map((c) => (
+              <th key={c.label} className={`px-2 py-1 font-semibold whitespace-nowrap ${c.right ? "text-right" : ""}`}>{c.label}</th>
+            ))}
           </tr>
         </thead>
         <tbody>
           {rows.map((r, i) => (
             <tr key={i} className="border-b border-gray-100 align-top">
-              {r.map((c, j) => <td key={j} className="px-2 py-1">{c}</td>)}
+              {r.map((cell, j) => (
+                <td key={j} className={`px-2 py-1 ${cols[j]?.right ? "text-right tabular-nums whitespace-nowrap" : "break-words"}`}>{cell}</td>
+              ))}
             </tr>
           ))}
         </tbody>
@@ -30,6 +46,8 @@ function Table({ head, rows }: { head: string[]; rows: ReactNode[][] }) {
     </div>
   );
 }
+
+const R = (label: string, width?: string): Col => ({ label, width, right: true });
 
 export type GeneralReviewState = Record<number, { reviewed: boolean; stale: boolean; by: string | null }>;
 
@@ -107,8 +125,11 @@ export function ClientDataView({
                 Methode: {t(tx.tpMethod)} · PLI: {t(tx.profitLevelIndicator)} · Beleid: {t(tx.tpPolicy)} · Benchmark: {t(tx.hasBenchmark)} · Tested party: {t(tx.testedParty)} ·
                 Karakterisering: {t(tx.characterisationSeller)} / {t(tx.characterisationBuyer)}
               </p>
-              <Table head={["Verkoper/dienstverlener", "Koper/afnemer", "Valuta", "Bedrag"]}
-                rows={tx.lines.map((l) => [t(l.seller), t(l.buyer), t(l.currency), <span key="a" className="tabular-nums">{num(l.amount)}</span>])} />
+              <Table
+                fixed
+                head={[{ label: "Verkoper/dienstverlener", width: "36%" }, { label: "Koper/afnemer", width: "36%" }, { label: "Valuta", width: "10%" }, R("Bedrag", "18%")]}
+                rows={tx.lines.map((l) => [t(l.seller), t(l.buyer), t(l.currency), num(l.amount)])}
+              />
             </div>
           ))}
           {data.icTransactions.length === 0 ? <p className="text-sm text-gray-500">Geen transacties.</p> : null}
@@ -117,10 +138,10 @@ export function ClientDataView({
 
       <Card title={`Financiële transacties (${data.financialTransactions.length}, elk afzonderlijk)`}>
         <Table
-          head={["Code", "Categorie", "Geldgever", "Geldnemer", "Land", "Valuta", "Hoofdsom", "Rente", "Ingang", "Einde", "Vast/variabel", "Zekerheid", "Achtergesteld", "Rating", "Methode", "Doel"]}
+          head={["Code", "Categorie", "Geldgever", "Geldnemer", "Land", "Valuta", R("Hoofdsom"), R("Rente/vergoeding"), R("Rente %"), R("Ingang"), R("Einde"), "Vast/variabel", "Zekerheid", "Achtergesteld", "Rating", "Methode", "Doel"]}
           rows={data.financialTransactions.map((f) => [
             f.code, t(f.categoryName), t(f.lender), t(f.borrower), t(f.borrowerCountry), t(f.currency),
-            <span key="p" className="tabular-nums">{num(f.principal)}</span>, pct(f.interestRate), date(f.issueDate), date(f.maturityDate),
+            num(f.principal), num(f.amountOrInterest), pct(f.interestRate), date(f.issueDate), date(f.maturityDate),
             t(f.fixedFloating), t(f.secured), t(f.subordinated), t(f.creditRatingLender), t(f.tpMethod), t(f.purpose),
           ])}
         />
@@ -128,7 +149,7 @@ export function ClientDataView({
 
       <Card title="Benchmarkstudies">
         <Table
-          head={["Transactie", "Uitgevoerd", "Jaar", "Aantal", "Min", "25e", "Mediaan", "75e", "Max", "Jaren", "Aanpassingen"]}
+          head={["Transactie", "Uitgevoerd", "Jaar", R("Aantal"), R("Min"), R("25e"), R("Mediaan"), R("75e"), R("Max"), "Jaren", "Aanpassingen"]}
           rows={data.benchmarks.map((b) => [
             `${b.transactionNumber ?? "?"}. ${t(b.transactionName)}`, t(b.performed), t(b.year), num(b.numberOfCompanies),
             pct(b.minimum), pct(b.lowerQuartile), pct(b.median), pct(b.upperQuartile), pct(b.maximum), t(b.yearsSelected), t(b.comparabilityAdjustments),
@@ -137,7 +158,7 @@ export function ClientDataView({
       </Card>
 
       <Card title={`Jaarcijfers ${data.financialStatements.financialYear ?? ""} (${t(data.financialStatements.currency)})`}>
-        <Table head={["Post", "Bedrag"]} rows={data.financialStatements.lines.map((l) => [l.label, <span key="v" className="tabular-nums">{num(l.value)}</span>])} />
+        <Table fixed head={[{ label: "Post", width: "70%" }, R("Bedrag", "30%")]} rows={data.financialStatements.lines.map((l) => [l.label, l.key === "operating_margin" ? pct(l.value) : num(l.value)])} />
       </Card>
 
       <div className="grid gap-6 md:grid-cols-3">
@@ -145,10 +166,10 @@ export function ClientDataView({
           <Table head={["Naam", "Website"]} rows={data.competitors.map((c) => [c.name, t(c.website)])} />
         </Card>
         <Card title="Personeel (FTE)">
-          <Table head={["Afdeling", "FTE"]} rows={[...data.headcount.map((h) => [h.department, num(h.fte)]), ["Totaal", num(data.headcountTotal)]]} />
+          <Table head={["Afdeling", R("FTE")]} rows={[...data.headcount.map((h) => [h.department, num(h.fte)]), ["Totaal", num(data.headcountTotal)]]} />
         </Card>
         <Card title="Organogrammen">
-          <Table head={["Schema", "Afbeeldingen"]} rows={data.charts.map((c) => [c.kind === "legal" ? "Juridische structuur" : "Organisatie", c.images])} />
+          <Table head={["Schema", R("Afbeeldingen")]} rows={data.charts.map((c) => [c.kind === "legal" ? "Juridische structuur" : "Organisatie", c.images])} />
           <p className="mt-2 text-xs text-gray-500">De afbeeldingen zelf worden meegenomen bij het maken van het Word-document (onderdeel 3).</p>
         </Card>
       </div>
