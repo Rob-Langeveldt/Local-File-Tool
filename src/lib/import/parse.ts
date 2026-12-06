@@ -129,7 +129,8 @@ export async function parseClientDataSheet(input: ArrayBuffer | Uint8Array): Pro
         icTransactions: data.icTransactions.length,
         icLines: data.icTransactions.reduce((n, t) => n + t.lines.length, 0),
         financialTransactions: data.financialTransactions.length,
-        benchmarks: data.benchmarks.length,
+        // alleen benchmarks die volgens de sheet zijn uitgevoerd
+        benchmarks: data.benchmarks.filter((b) => (b.performed ?? "").toLowerCase() === "yes").length,
         generalQuestions: data.general.length,
       },
     },

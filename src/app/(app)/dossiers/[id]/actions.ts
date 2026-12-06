@@ -15,6 +15,8 @@ export async function updateStatus(_prev: FormState, formData: FormData): Promis
   if (!STATUSES.includes(status as (typeof STATUSES)[number])) return { error: "Ongeldige status." };
 
   const supabase = await createClient();
+  // Vergrendeling verversen (lukt als het dossier vrij of al van jou is).
+  await supabase.rpc("acquire_dossier_lock", { p_dossier_id: id });
   // RLS staat de wijziging alleen toe voor de houder van de vergrendeling;
   // de versiecontrole vangt wijzigingen die tussendoor zijn opgeslagen.
   const { data, error } = await supabase

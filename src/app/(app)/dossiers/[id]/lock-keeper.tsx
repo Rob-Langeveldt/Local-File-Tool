@@ -16,8 +16,8 @@ function send(dossierId: string, action: "heartbeat" | "release") {
 /**
  * Houdt de vergrendeling vast zolang de gebruiker actief is. Na 20 minuten
  * zonder muis- of toetsactiviteit stopt de hartslag; de database geeft het
- * dossier 2 minuten later vrij. Bij het sluiten van het venster geven we
- * direct vrij.
+ * dossier 2 minuten later vrij. Staat in de dossier-layout, zodat wisselen
+ * tussen pagina's binnen hetzelfde dossier de vergrendeling niet loslaat.
  */
 export function LockKeeper({ dossierId }: { dossierId: string }) {
   const lastActivity = useRef(0);
@@ -47,16 +47,14 @@ export function LockKeeper({ dossierId }: { dossierId: string }) {
       }
     }, HEARTBEAT_MS);
 
-    const onPageHide = () => {
-      navigator.sendBeacon("/api/locks", JSON.stringify({ dossierId, action: "release" }));
-    };
-    window.addEventListener("pagehide", onPageHide);
+    // Bewust geen vrijgave bij sluiten/verversen van het venster: bij verversen
+    // kwam die vrijgave soms binnen na het opnieuw vergrendelen, waardoor je
+    // je eigen vergrendeling kwijt was. Na sluiten verloopt hij binnen 2 minuten.
 
     return () => {
       window.clearInterval(timer);
       events.forEach((e) => window.removeEventListener(e, markActive));
-      window.removeEventListener("pagehide", onPageHide);
-      // Weg-navigeren binnen de app: vrijgeven. In ontwikkelmodus niet, omdat
+      // Het dossier verlaten binnen de app: vrijgeven. In ontwikkelmodus niet, omdat
       // React daar componenten bewust twee keer koppelt.
       if (process.env.NODE_ENV === "production") void send(dossierId, "release");
     };

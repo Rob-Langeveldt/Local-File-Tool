@@ -13,6 +13,24 @@ import type { FormState } from "@/app/login/actions";
 const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
 const UUID = /^[0-9a-f-]{36}$/i;
 
+type Supa = Awaited<ReturnType<typeof createClient>>;
+
+/**
+ * Vergrendeling (opnieuw) pakken voordat we schrijven. Is het dossier vrij of
+ * al van jou, dan lukt dat altijd; zo faalt een actie niet alleen omdat de
+ * hartslag even wegviel. Werkt een collega erin, dan krijg je diens naam terug.
+ */
+async function ensureLock(supabase: Supa, dossierId: string): Promise<string | null> {
+  const { data, error } = await supabase.rpc("acquire_dossier_lock", { p_dossier_id: dossierId });
+  if (error) {
+    console.error("acquire_dossier_lock", error.code, error.message);
+    return "De vergrendeling kon niet worden gecontroleerd.";
+  }
+  const lock = (data as { acquired: boolean; holder_name: string }[] | null)?.[0];
+  if (!lock?.acquired) return `${lock?.holder_name ?? "Een collega"} werkt nu in dit dossier.`;
+  return null;
+}
+
 export async function uploadImport(_prev: FormState, formData: FormData): Promise<FormState> {
   await requireEditor();
   const dossierId = String(formData.get("dossierId") ?? "");
@@ -27,8 +45,11 @@ export async function uploadImport(_prev: FormState, formData: FormData): Promis
   const { data, report } = await parseClientDataSheet(bytes);
 
   const supabase = await createClient();
-  const { data: dossier } = await supabase.from("dossiers").select("fiscal_year").eq("id", dossierId).maybeSingle();
+  const { data: dossier } = await supabase.from("dossiers").select("fiscal_year, status").eq("id", dossierId).maybeSingle();
   if (!dossier) return { error: "Dossier niet gevonden." };
+  if (dossier.status === "definitief") return { error: "Dit dossier is definitief en kan niet meer worden gewijzigd." };
+  const lockProblem = await ensureLock(supabase, dossierId);
+  if (lockProblem) return { error: lockProblem };
 
   if (data) {
     if (data.financialYear && data.financialYear !== dossier.fiscal_year) {
@@ -56,7 +77,7 @@ export async function uploadImport(_prev: FormState, formData: FormData): Promis
     .single();
   if (error || !inserted) {
     console.error("import opslaan mislukt", error?.code, error?.message);
-    return { error: "Opslaan mislukt: heb je dit dossier nog vergrendeld en is het niet definitief?" };
+    return { error: `Opslaan van de import is mislukt (code ${error?.code ?? "onbekend"}).` };
   }
   redirect(`/dossiers/${dossierId}/import/${inserted.id}`);
 }
@@ -66,10 +87,12 @@ export async function applyImport(formData: FormData) {
   const dossierId = String(formData.get("dossierId") ?? "");
   const importId = String(formData.get("importId") ?? "");
   const supabase = await createClient();
+  const lockProblem = await ensureLock(supabase, dossierId);
+  if (lockProblem) redirect(`/dossiers/${dossierId}/import/${importId}?fout=${encodeURIComponent(lockProblem)}`);
   const { error } = await supabase.rpc("apply_import", { p_import_id: importId });
   if (error) {
     console.error("apply_import", error.code, error.message);
-    redirect(`/dossiers/${dossierId}/import/${importId}?fout=1`);
+    redirect(`/dossiers/${dossierId}/import/${importId}?fout=${encodeURIComponent(`Toepassen is mislukt: ${error.message} (code ${error.code})`)}`);
   }
   revalidatePath(`/dossiers/${dossierId}`);
   redirect(`/dossiers/${dossierId}?import=ok`);
@@ -80,6 +103,7 @@ export async function discardImport(formData: FormData) {
   const dossierId = String(formData.get("dossierId") ?? "");
   const importId = String(formData.get("importId") ?? "");
   const supabase = await createClient();
+  await ensureLock(supabase, dossierId);
   await supabase.from("imports").update({ status: "discarded" }).eq("id", importId).eq("status", "pending");
   redirect(`/dossiers/${dossierId}`);
 }
@@ -106,6 +130,7 @@ export async function setGeneralReview(formData: FormData) {
   const number = Number(formData.get("question"));
   const reviewed = formData.get("reviewed") === "1";
   const supabase = await createClient();
+  if (await ensureLock(supabase, dossierId)) return;
   if (!reviewed) {
     await supabase.from("general_reviews").delete().eq("dossier_id", dossierId).eq("question_no", number);
   } else {

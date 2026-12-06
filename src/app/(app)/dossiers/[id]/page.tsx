@@ -6,7 +6,6 @@ import { Alert, Button, Card } from "@/components/ui";
 import { formatDateTime, formatSince } from "@/lib/format";
 import { forceReleaseLock, releaseLock } from "./actions";
 import { isLockActive } from "@/lib/locks";
-import { LockKeeper } from "./lock-keeper";
 import { StatusForm } from "./status-form";
 import { ImportForm } from "./import-form";
 import { RollForwardForm } from "./roll-forward-form";
@@ -114,12 +113,9 @@ export default async function DossierPage({ params, searchParams }: PageProps<"/
       ) : null}
 
       {holdsLock ? (
-        <>
-          <Alert tone="info">
-            Jij werkt in dit dossier. Collega&apos;s kunnen het zolang alleen inzien.
-          </Alert>
-          <LockKeeper dossierId={id} />
-        </>
+        <Alert tone="info">
+          Jij werkt in dit dossier. Collega&apos;s kunnen het zolang alleen inzien.
+        </Alert>
       ) : lock ? (
         <Alert tone="warning">
           <strong>{lock.holder_name}</strong> werkt sinds {formatSince(lock.holder_since)} in dit dossier. Je kunt het

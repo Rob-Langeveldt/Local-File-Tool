@@ -6,7 +6,6 @@ import { Alert, Button, Card } from "@/components/ui";
 import { formatDateTime } from "@/lib/format";
 import type { ImportReport } from "@/lib/import/schema";
 import { applyImport, discardImport } from "../../import-actions";
-import { LockKeeper } from "../../lock-keeper";
 
 const TONE = { error: "error", warning: "warning", info: "info" } as const;
 const LABEL = { error: "Fout", warning: "Let op", info: "Info" } as const;
@@ -43,9 +42,8 @@ export default async function ImportReviewPage({ params, searchParams }: PagePro
         <h1 className="mt-2 text-2xl font-bold text-petrol">Controle import: {imp.file_name}</h1>
         <p className="text-sm text-gray-500">Ingelezen {formatDateTime(imp.created_at)} · {Math.round(imp.file_size / 1024)} kB</p>
       </div>
-      {holdsLock ? <LockKeeper dossierId={id} /> : null}
 
-      {fout ? <Alert tone="error">Toepassen is mislukt. Heb je het dossier nog vergrendeld en is het niet definitief?</Alert> : null}
+      {fout ? <Alert tone="error">{typeof fout === "string" && fout.length < 300 ? fout : "Toepassen is mislukt."}</Alert> : null}
       {imp.status === "applied" ? <Alert tone="success">Deze import is toegepast.</Alert> : null}
       {imp.status === "discarded" ? <Alert tone="info">Deze import is verworpen.</Alert> : null}
       {imp.status === "pending" && !holdsLock ? <Alert tone="warning">Je hebt dit dossier niet vergrendeld; je kunt het verslag alleen inzien.</Alert> : null}
@@ -55,7 +53,7 @@ export default async function ImportReviewPage({ params, searchParams }: PagePro
           <li>Entiteiten: <strong>{r.counts.entities}</strong></li>
           <li>Intercompany-transacties: <strong>{r.counts.icTransactions}</strong> ({r.counts.icLines} regels)</li>
           <li>Financiële transacties: <strong>{r.counts.financialTransactions}</strong></li>
-          <li>Benchmarks: <strong>{r.counts.benchmarks}</strong></li>
+          <li>Uitgevoerde benchmarks: <strong>{r.counts.benchmarks}</strong></li>
           <li>Vragen General: <strong>{r.counts.generalQuestions}</strong></li>
         </ul>
       </Card>

@@ -13,7 +13,7 @@ describe.skipIf(!path)("dummyversie van het echte sjabloon", () => {
   it("leest alle onderdelen zonder opmerkingen", async () => {
     const r = await parseClientDataSheet(readFileSync(path!));
     expect(r.report.items).toEqual([]);
-    expect(r.report.counts).toEqual({ entities: 4, icTransactions: 6, icLines: 10, financialTransactions: 6, benchmarks: 6, generalQuestions: 4 });
+    expect(r.report.counts).toEqual({ entities: 4, icTransactions: 6, icLines: 10, financialTransactions: 6, benchmarks: 4, generalQuestions: 4 });
     const d = r.data!;
     expect(d.groupName).toBe("Dummy Group");
     expect(d.financialTransactions.map((f) => f.code)).toEqual(["A1", "A2", "A3", "B1", "B2", "C1"]);
