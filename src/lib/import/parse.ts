@@ -1,0 +1,660 @@
+import ExcelJS, { type Worksheet } from "exceljs";
+import {
+  SCHEMA_VERSION,
+  clientDataSchema,
+  type ClientData,
+  type FinancialTransaction,
+  type IcTransaction,
+  type ImportReport,
+  type ReportItem,
+  type Severity,
+} from "./schema";
+import {
+  addr,
+  asDate,
+  asInt,
+  asNumber,
+  asText,
+  at,
+  cellValue,
+  findAll,
+  findFirst,
+  normLabel,
+  valueRightOf,
+  type Scalar,
+} from "./sheet";
+
+/**
+ * Leest de client data sheet op basis van labels en kopteksten, niet op vaste
+ * celadressen. Regels en transacties mogen worden ingevoegd; secties eindigen
+ * bij het eerstvolgende "Example"- of "Total"-label.
+ */
+
+const SHEETS = {
+  intro: /input sheet intro/,
+  general: /^general$/,
+  ic: /^intercompany transactions$/,
+  ft: /^financial transactions$/,
+  benchmark: /^benchmark/,
+  statements: /^financial statements$/,
+  charts: /^charts?$/,
+} as const;
+
+type SheetKey = keyof typeof SHEETS;
+const REQUIRED: SheetKey[] = ["intro", "general", "ic", "ft"];
+
+class Ctx {
+  items: ReportItem[] = [];
+  add(severity: Severity, sheet: string, message: string, cell?: string) {
+    this.items.push({ severity, sheet, message, cell });
+  }
+}
+
+export type ParseResult = { data: ClientData | null; report: ImportReport };
+
+export async function parseClientDataSheet(input: ArrayBuffer | Uint8Array): Promise<ParseResult> {
+  const ctx = new Ctx();
+  const wb = new ExcelJS.Workbook();
+  try {
+    const buf = input instanceof Uint8Array ? input : new Uint8Array(input);
+    // exceljs verwacht een Node-buffer
+    await wb.xlsx.load(Buffer.from(buf.buffer, buf.byteOffset, buf.byteLength) as unknown as ArrayBuffer);
+  } catch {
+    ctx.add("error", "-", "Het bestand kon niet worden gelezen. Gebruik een .xlsx-bestand (geen .xls of .xlsm met wachtwoord).");
+    return { data: null, report: emptyReport(ctx) };
+  }
+
+  const sheets = {} as Record<SheetKey, Worksheet | undefined>;
+  for (const key of Object.keys(SHEETS) as SheetKey[]) {
+    sheets[key] = wb.worksheets.find((ws) => SHEETS[key].test(normLabel(ws.name)));
+    if (!sheets[key]) {
+      ctx.add(REQUIRED.includes(key) ? "error" : "warning", String(SHEETS[key]).replace(/[/^$]/g, ""), "Tabblad niet gevonden.");
+    }
+  }
+  if (REQUIRED.some((k) => !sheets[k])) return { data: null, report: emptyReport(ctx) };
+
+  const intro = parseIntro(sheets.intro!, ctx);
+  const general = parseGeneral(sheets.general!, ctx);
+  const ic = parseIc(sheets.ic!, ctx);
+  const ft = parseFt(sheets.ft!, ctx);
+  const benchmarks = sheets.benchmark ? parseBenchmarks(sheets.benchmark, ctx) : [];
+  const statements = sheets.statements
+    ? parseStatements(sheets.statements, ctx)
+    : { financialYear: null, currency: null, lines: [] };
+  const charts = sheets.charts ? parseCharts(sheets.charts, ctx) : [];
+
+  // Kruiscontroles
+  if (intro.financialYear && statements.financialYear && intro.financialYear !== statements.financialYear) {
+    ctx.add("warning", "Financial statements", `Boekjaar in de jaarcijfers (${statements.financialYear}) wijkt af van het boekjaar op het introtabblad (${intro.financialYear}).`);
+  }
+  for (const t of ic) {
+    if ((t.hasBenchmark ?? "").toLowerCase() === "yes" && !benchmarks.some((b) => b.transactionNumber === t.number && b.performed)) {
+      ctx.add("warning", "Benchmark study", `Transactie ${t.number} (${t.name ?? "zonder naam"}) heeft volgens de sheet een benchmark, maar er zijn geen benchmarkgegevens gevonden.`);
+    }
+  }
+
+  const candidate = {
+    schemaVersion: SCHEMA_VERSION,
+    ...intro,
+    general,
+    icTransactions: ic,
+    financialTransactions: ft,
+    benchmarks,
+    financialStatements: statements,
+    charts,
+  };
+  const parsed = clientDataSchema.safeParse(candidate);
+  if (!parsed.success) {
+    for (const issue of parsed.error.issues.slice(0, 20)) {
+      ctx.add("error", "-", `Onverwachte gegevens bij ${issue.path.join(".")}: ${issue.message}`);
+    }
+    return { data: null, report: emptyReport(ctx) };
+  }
+  const data = parsed.data;
+  return {
+    data,
+    report: {
+      items: ctx.items,
+      counts: {
+        entities: data.entities.length,
+        icTransactions: data.icTransactions.length,
+        icLines: data.icTransactions.reduce((n, t) => n + t.lines.length, 0),
+        financialTransactions: data.financialTransactions.length,
+        benchmarks: data.benchmarks.length,
+        generalQuestions: data.general.length,
+      },
+    },
+  };
+}
+
+function emptyReport(ctx: Ctx): ImportReport {
+  return {
+    items: ctx.items,
+    counts: { entities: 0, icTransactions: 0, icLines: 0, financialTransactions: 0, benchmarks: 0, generalQuestions: 0 },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Hulpfuncties
+// ---------------------------------------------------------------------------
+
+const STOP = /^(example|examples|voorbeeld)$/;
+
+function explanationCol(ws: Worksheet, fromRow = 1, toRow?: number): number {
+  return findFirst(ws, /^explanation data entry/, { fromRow, toRow })?.col ?? 60;
+}
+
+/** Rijnummers vanaf start tot de eerste rij met een stoplabel (exclusief). */
+function rowsUntil(ws: Worksheet, start: number, stop: RegExp, maxCol: number): number[] {
+  const rows: number[] = [];
+  for (let r = start; r <= ws.rowCount; r++) {
+    let stopHere = false;
+    ws.getRow(r).eachCell({ includeEmpty: false }, (cell, col) => {
+      if (col >= maxCol) return;
+      const v = cellValue(cell);
+      if (typeof v === "string" && stop.test(normLabel(v))) stopHere = true;
+    });
+    if (stopHere) break;
+    rows.push(r);
+  }
+  return rows;
+}
+
+function rowIsEmpty(ws: Worksheet, r: number, cols: number[]): boolean {
+  return cols.every((c) => at(ws, r, c) === null);
+}
+
+// ---------------------------------------------------------------------------
+// Introtabblad
+// ---------------------------------------------------------------------------
+
+function parseIntro(ws: Worksheet, ctx: Ctx) {
+  const sheet = ws.name;
+  const expl = explanationCol(ws);
+  const labelValue = (pattern: RegExp): Scalar => {
+    const hit = findFirst(ws, pattern, { maxCol: expl - 1 });
+    if (!hit) return null;
+    return valueRightOf(ws, hit.row, hit.col, expl)?.value ?? null;
+  };
+
+  const groupName = asText(labelValue(/^name mne group/));
+  const financialYear = asInt(labelValue(/^financial year/));
+  if (!groupName) ctx.add("warning", sheet, "Naam MNE-groep niet ingevuld.");
+  if (!financialYear) ctx.add("warning", sheet, "Boekjaar niet (als jaartal) ingevuld.");
+
+  // Juridische entiteiten
+  const entities: ClientData["entities"] = [];
+  const coveredGroup = { name: null as string | null, abbreviation: null as string | null };
+  const abbr = findFirst(ws, /^abbreviation$/, { maxCol: expl - 1 });
+  if (!abbr) {
+    ctx.add("error", sheet, "Kop 'Abbreviation' van de tabel met entiteiten niet gevonden.");
+  } else {
+    const nameCol = findFirst(ws, /^name$/, { fromRow: abbr.row, toRow: abbr.row })?.col ?? abbr.col - 1;
+    for (const r of rowsUntil(ws, abbr.row + 1, STOP, expl)) {
+      const label = asText(at(ws, r, nameCol - 1)) ?? "";
+      const name = asText(at(ws, r, nameCol));
+      const ab = asText(at(ws, r, abbr.col));
+      if (/name total group/i.test(label)) {
+        coveredGroup.name = name;
+        coveredGroup.abbreviation = ab;
+        continue;
+      }
+      if (/description o|activities/i.test(label)) break;
+      if (name) entities.push({ name, abbreviation: ab });
+      else if (ab) ctx.add("warning", sheet, "Afkorting zonder naam van de entiteit.", addr(r, abbr.col));
+    }
+    if (entities.length === 0) ctx.add("error", sheet, "Geen juridische entiteiten gevonden.");
+    for (const e of entities) if (!e.abbreviation) ctx.add("warning", sheet, `Geen afkorting voor entiteit '${e.name}'.`);
+  }
+
+  // Activiteiten
+  const activities: ClientData["activities"] = [];
+  const act = findFirst(ws, /^description core\/main activities/, { maxCol: expl - 1 });
+  if (act) {
+    for (const r of rowsUntil(ws, act.row + 1, STOP, expl)) {
+      const description = asText(at(ws, r, act.col));
+      if (description) activities.push({ entity: asText(at(ws, r, act.col - 1)), description });
+    }
+  } else ctx.add("warning", sheet, "Tabel met kernactiviteiten niet gevonden.");
+
+  // Concurrenten
+  const competitors: ClientData["competitors"] = [];
+  const comp = findFirst(ws, /^key competitors/, { maxCol: expl - 1 });
+  const web = comp ? findFirst(ws, /^website$/, { fromRow: comp.row, maxCol: expl - 1 }) : null;
+  if (comp && web) {
+    const nameCol = findFirst(ws, /^name$/, { fromRow: web.row, toRow: web.row })?.col ?? web.col - 1;
+    for (const r of rowsUntil(ws, web.row + 1, STOP, expl)) {
+      const name = asText(at(ws, r, nameCol));
+      if (name) competitors.push({ name, website: asText(at(ws, r, web.col)) });
+    }
+  } else ctx.add("warning", sheet, "Tabel met concurrenten niet gevonden.");
+
+  // Personeel
+  const headcount: ClientData["headcount"] = [];
+  let headcountTotal: number | null = null;
+  const fte = findFirst(ws, /^fte$/, { maxCol: expl - 1 });
+  if (fte) {
+    const deptCol = findFirst(ws, /^department$/, { fromRow: fte.row, toRow: fte.row })?.col ?? fte.col - 1;
+    for (const r of rowsUntil(ws, fte.row + 1, STOP, expl)) {
+      const dept = asText(at(ws, r, deptCol));
+      if (!dept) continue;
+      if (/^total$/i.test(dept)) {
+        headcountTotal = asNumber(at(ws, r, fte.col));
+        break;
+      }
+      headcount.push({ department: dept, fte: asNumber(at(ws, r, fte.col)) });
+    }
+    const sum = headcount.reduce((n, h) => n + (h.fte ?? 0), 0);
+    if (headcountTotal !== null && Math.abs(sum - headcountTotal) > 0.01) {
+      ctx.add("warning", sheet, `Totaal FTE (${headcountTotal}) wijkt af van de som van de afdelingen (${sum}).`);
+    }
+  } else ctx.add("warning", sheet, "Tabel met personeel (FTE) niet gevonden.");
+
+  return { groupName, financialYear, coveredGroup, entities, activities, competitors, headcount, headcountTotal };
+}
+
+// ---------------------------------------------------------------------------
+// General (alleen tonen; wordt bewust niet automatisch in Word gezet)
+// ---------------------------------------------------------------------------
+
+function parseGeneral(ws: Worksheet, ctx: Ctx): ClientData["general"] {
+  const questions = findAll(ws, /^question \d+\s*:/);
+  const answerCol = findFirst(ws, /^answer$/)?.col;
+  if (questions.length === 0) ctx.add("warning", ws.name, "Geen vragen ('Question 1:' enz.) gevonden.");
+  if (!answerCol) ctx.add("warning", ws.name, "Kolom 'Answer' niet gevonden.");
+  const expl = explanationCol(ws);
+
+  return questions.map((q, i) => {
+    const next = questions[i + 1]?.row ?? ws.rowCount + 1;
+    const number = Number(normLabel(q.text).match(/^question (\d+)/)![1]);
+    const answer = answerCol ? asText(at(ws, q.row, answerCol)) : asText(valueRightOf(ws, q.row, q.col, expl)?.value ?? null);
+    // Toelichting: alle ingevulde (niet-formule) cellen in de kolommen van de vraag
+    // tussen deze en de volgende vraag.
+    const parts: string[] = [];
+    for (let r = q.row + 1; r < next; r++) {
+      for (let c = q.col; c < (answerCol ?? expl); c++) {
+        const cell = ws.getRow(r).getCell(c);
+        const raw = cell.value as unknown;
+        if (raw && typeof raw === "object" && ("formula" in raw || "sharedFormula" in raw)) continue;
+        const v = asText(cellValue(cell));
+        if (v) parts.push(v);
+      }
+    }
+    if (!answer) ctx.add("warning", ws.name, `Vraag ${number} is niet beantwoord.`, addr(q.row, answerCol ?? q.col));
+    return {
+      number,
+      question: q.text.replace(/^question \d+\s*:\s*/i, "").trim(),
+      answer,
+      explanation: parts.length ? parts.join("\n") : null,
+    };
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Kolomkoppen herkennen
+// ---------------------------------------------------------------------------
+
+type ColumnSpec = Record<string, RegExp>;
+
+function mapHeaders(ws: Worksheet, headerRow: number, spec: ColumnSpec, span = 4): Record<string, number[]> {
+  const out: Record<string, number[]> = {};
+  for (const [key, pattern] of Object.entries(spec)) {
+    out[key] = findAll(ws, pattern, { fromRow: Math.max(1, headerRow - span), toRow: headerRow })
+      .map((h) => h.col)
+      .sort((a, b) => a - b);
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Intercompany-transacties
+// ---------------------------------------------------------------------------
+
+const IC_COLUMNS: ColumnSpec = {
+  number: /^#$/,
+  name: /^transaction name$/,
+  seller: /^seller\/provider\/lender$/,
+  buyer: /^buyer\/recipient\/borrower$/,
+  currency: /^currency$/,
+  amount: /^transaction amount$/,
+  charSeller: /^characterisation seller/,
+  charBuyer: /^characterisation buyer/,
+  method: /^transfer pricing method/,
+  pli: /^profit level indicator/,
+  policy: /^transfer pricing policy/,
+  benchmark: /^has a benchmark/,
+  testedParty: /^tested party/,
+};
+
+function declaredCount(ws: Worksheet, pattern: RegExp): number | null {
+  const hit = findFirst(ws, pattern);
+  return hit ? asInt(valueRightOf(ws, hit.row, hit.col)?.value ?? null) : null;
+}
+
+function parseIc(ws: Worksheet, ctx: Ctx): IcTransaction[] {
+  const sheet = ws.name;
+  const declared = declaredCount(ws, /^number of intercompany transaction/);
+  const header = findFirst(ws, /^transaction name$/);
+  if (!header) {
+    ctx.add("error", sheet, "Kop 'Transaction name' niet gevonden.");
+    return [];
+  }
+  const cols = mapHeaders(ws, header.row, IC_COLUMNS);
+  for (const k of ["name", "seller", "buyer", "amount", "method"]) {
+    if (!cols[k].length) ctx.add("error", sheet, `Kolom voor '${k}' niet gevonden in de kopregels.`);
+  }
+  const c = (k: string) => cols[k][0];
+  const numberCol = c("number") ?? header.col - 1;
+  const lineCols = ["seller", "buyer", "amount"].map(c).filter(Boolean);
+
+  // Blokken beginnen bij een rij met een volgnummer in de #-kolom.
+  type Block = { number: number; rows: number[] };
+  const blocks: Block[] = [];
+  for (let r = header.row + 1; r <= ws.rowCount; r++) {
+    const n = asInt(at(ws, r, numberCol));
+    if (n !== null && n > 0) blocks.push({ number: n, rows: [r] });
+    else if (blocks.length) blocks[blocks.length - 1].rows.push(r);
+  }
+
+  const out: IcTransaction[] = [];
+  const first = (rows: number[], key: string): string | null => {
+    const col = c(key);
+    if (!col) return null;
+    for (const r of rows) {
+      const v = asText(at(ws, r, col));
+      if (v) return v;
+    }
+    return null;
+  };
+  for (const b of blocks) {
+    const lines: IcTransaction["lines"] = [];
+    for (const r of b.rows) {
+      if (rowIsEmpty(ws, r, lineCols)) continue;
+      const rawAmount = c("amount") ? at(ws, r, c("amount")) : null;
+      const amount = asNumber(rawAmount);
+      if (rawAmount !== null && amount === null) {
+        ctx.add("warning", sheet, `Bedrag '${asText(rawAmount)}' is geen getal.`, addr(r, c("amount")));
+      }
+      lines.push({
+        seller: c("seller") ? asText(at(ws, r, c("seller"))) : null,
+        buyer: c("buyer") ? asText(at(ws, r, c("buyer"))) : null,
+        currency: c("currency") ? asText(at(ws, r, c("currency"))) : null,
+        amount,
+      });
+    }
+    const t: IcTransaction = {
+      key: "",
+      number: b.number,
+      name: first(b.rows, "name"),
+      characterisationSeller: first(b.rows, "charSeller"),
+      characterisationBuyer: first(b.rows, "charBuyer"),
+      tpMethod: first(b.rows, "method"),
+      profitLevelIndicator: first(b.rows, "pli"),
+      tpPolicy: first(b.rows, "policy"),
+      hasBenchmark: first(b.rows, "benchmark"),
+      testedParty: first(b.rows, "testedParty"),
+      lines,
+    };
+    if (!t.name && lines.length === 0) continue; // leeg blok
+    const label = `Transactie ${t.number}${t.name ? ` (${t.name})` : ""}`;
+    if (!t.name) ctx.add("warning", sheet, `${label} heeft regels maar geen naam.`, addr(b.rows[0], c("name") ?? 3));
+    if (lines.length === 0) ctx.add("warning", sheet, `${label} heeft geen regels met partijen of bedragen.`, addr(b.rows[0], numberCol));
+    if (!t.tpMethod) ctx.add("warning", sheet, `${label}: verrekenprijsmethode niet ingevuld.`);
+    for (const l of lines) {
+      if (!l.seller || !l.buyer) ctx.add("warning", sheet, `${label}: regel zonder verkoper of koper.`);
+    }
+    out.push(t);
+  }
+
+  const numbers = out.map((t) => t.number);
+  if (new Set(numbers).size !== numbers.length) ctx.add("warning", sheet, "Er komen dubbele transactienummers voor.");
+  if (declared !== null && declared !== out.length) {
+    ctx.add("warning", sheet, `Opgegeven aantal transacties is ${declared}, gevonden met inhoud: ${out.length}.`);
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Financiële transacties (elke regel is een afzonderlijke transactie)
+// ---------------------------------------------------------------------------
+
+const FT_COLUMNS: ColumnSpec = {
+  code: /^#$/,
+  name: /^transaction name$/,
+  lender: /^lender\/cpl\/guarantor$/, // eerste = partij, tweede = rol
+  borrower: /^borrower$/,
+  country: /^country of the borrower/,
+  currency: /^currency$/,
+  amount: /^transaction amount/,
+  principal: /^princip(al|le) amount/,
+  rate: /^interest (percentage|rate)/,
+  issue: /^issue date/,
+  maturity: /^maturity date/,
+  fixed: /^fixed\/floating/,
+  secured: /^secured\/unsecured/,
+  subordinated: /^subordinated/,
+  rating: /^credit rating/,
+  method: /^transfer pricing method/,
+  benchmark: /^has a benchmark/,
+  purpose: /^purpose of (the )?loan/,
+  borrowerRole: /^borrower\/guarantee/,
+};
+
+const CODE = /^([A-Z]{1,3})(\d{1,3})$/;
+
+function parseFt(ws: Worksheet, ctx: Ctx): FinancialTransaction[] {
+  const sheet = ws.name;
+  const declared = declaredCount(ws, /^number of intercompany financial/);
+  const header = findFirst(ws, /^transaction name$/);
+  if (!header) {
+    ctx.add("error", sheet, "Kop 'Transaction name' niet gevonden.");
+    return [];
+  }
+  const cols = mapHeaders(ws, header.row, FT_COLUMNS);
+  for (const k of ["lender", "borrower", "principal"]) {
+    if (!cols[k].length) ctx.add("error", sheet, `Kolom voor '${k}' niet gevonden in de kopregels.`);
+  }
+  const c = (k: string) => cols[k][0];
+  const codeCol = c("code") ?? header.col - 1;
+  const lenderRoleCol = cols.lender[1];
+  const lineCols = ["lender", "borrower", "amount", "principal"].map(c).filter(Boolean);
+  const txt = (r: number, k: string) => (c(k) ? asText(at(ws, r, c(k))) : null);
+  const n = (r: number, k: string) => (c(k) ? asNumber(at(ws, r, c(k))) : null);
+  const d = (r: number, k: string) => {
+    if (!c(k)) return null;
+    const raw = at(ws, r, c(k));
+    const v = asDate(raw);
+    if (raw !== null && v === null) ctx.add("warning", sheet, `Datum '${asText(raw)}' niet herkend.`, addr(r, c(k)));
+    return v;
+  };
+
+  // Voorbeeldregels overslaan: begin bij de eerste rij met een code (A1, B1, ...).
+  let start = header.row + 1;
+  while (start <= ws.rowCount && !CODE.test(asText(at(ws, start, codeCol)) ?? "")) start++;
+
+  type Cat = { letter: string; name: string | null; method: string | null; benchmark: string | null; count: number; firstRow: number };
+  const cats: Cat[] = [];
+  const out: FinancialTransaction[] = [];
+  const nextLetter = () => String.fromCharCode(65 + cats.length);
+
+  for (let r = start; r <= ws.rowCount; r++) {
+    const code = asText(at(ws, r, codeCol));
+    const m = code ? code.match(CODE) : null;
+    const name = txt(r, "name");
+    const current = cats[cats.length - 1];
+    // Nieuwe categorie: een code met een andere letter, of een nieuwe categorienaam.
+    const newByCode = m !== null && (!current || m[1] !== current.letter);
+    const newByName = !m && name !== null && (!current || name !== current.name);
+    if (newByCode || newByName) {
+      cats.push({ letter: m ? m[1] : nextLetter(), name, method: txt(r, "method"), benchmark: txt(r, "benchmark"), count: 0, firstRow: r });
+    }
+    const cat = cats[cats.length - 1];
+    if (rowIsEmpty(ws, r, lineCols)) continue;
+    cat.count++;
+    const ft: FinancialTransaction = {
+      key: "",
+      code: m ? code! : `${cat.letter}${cat.count}`,
+      category: cat.letter,
+      categoryName: cat.name,
+      lender: txt(r, "lender"),
+      borrower: txt(r, "borrower"),
+      borrowerCountry: txt(r, "country"),
+      currency: txt(r, "currency"),
+      amountOrInterest: n(r, "amount"),
+      principal: n(r, "principal"),
+      interestRate: n(r, "rate"),
+      issueDate: d(r, "issue"),
+      maturityDate: d(r, "maturity"),
+      fixedFloating: txt(r, "fixed"),
+      secured: txt(r, "secured"),
+      subordinated: txt(r, "subordinated"),
+      creditRatingLender: txt(r, "rating"),
+      tpMethod: txt(r, "method") ?? cat.method,
+      hasBenchmark: txt(r, "benchmark") ?? cat.benchmark,
+      purpose: txt(r, "purpose"),
+      lenderRole: lenderRoleCol ? asText(at(ws, r, lenderRoleCol)) : null,
+      borrowerRole: txt(r, "borrowerRole"),
+    };
+    const label = `Financiële transactie ${ft.code}`;
+    if (!ft.lender || !ft.borrower) ctx.add("warning", sheet, `${label}: geldgever of geldnemer ontbreekt.`, addr(r, codeCol));
+    if (ft.principal === null) ctx.add("warning", sheet, `${label}: hoofdsom ontbreekt of is geen getal.`, addr(r, c("principal") ?? codeCol));
+    if (ft.interestRate !== null && ft.interestRate > 1) {
+      ctx.add("warning", sheet, `${label}: rente ${ft.interestRate} lijkt geen percentage (verwacht bv. 0,05 voor 5%).`, addr(r, c("rate")!));
+    }
+    if (ft.issueDate && ft.maturityDate && ft.maturityDate < ft.issueDate) {
+      ctx.add("warning", sheet, `${label}: vervaldatum ligt voor de ingangsdatum.`);
+    }
+    out.push(ft);
+  }
+
+  const withLines = cats.filter((k) => k.count > 0);
+  for (const k of cats) {
+    if (k.count === 0 && k.name) ctx.add("info", sheet, `Categorie ${k.letter} (${k.name}) heeft geen ingevulde regels.`, addr(k.firstRow, codeCol));
+  }
+  if (declared !== null && declared !== withLines.length) {
+    ctx.add("warning", sheet, `Opgegeven aantal financiële transactiecategorieën is ${declared}, gevonden met inhoud: ${withLines.length}.`);
+  }
+  const codes = out.map((f) => f.code);
+  if (new Set(codes).size !== codes.length) ctx.add("warning", sheet, "Er komen dubbele codes voor bij de financiële transacties.");
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Benchmarkstudies
+// ---------------------------------------------------------------------------
+
+function parseBenchmarks(ws: Worksheet, ctx: Ctx): ClientData["benchmarks"] {
+  const starts = findAll(ws, /^intercompany transactions$/);
+  const out: ClientData["benchmarks"] = [];
+  starts.forEach((s, i) => {
+    const end = (starts[i + 1]?.row ?? ws.rowCount + 1) - 1;
+    const expl = explanationCol(ws, s.row, end);
+    const find = (p: RegExp) => findFirst(ws, p, { fromRow: s.row, toRow: end, maxCol: expl - 1 });
+    const val = (p: RegExp): Scalar => {
+      const h = find(p);
+      return h ? (valueRightOf(ws, h.row, h.col, expl)?.value ?? null) : null;
+    };
+    const b = {
+      transactionNumber: asInt(at(ws, s.row + 1, s.col)),
+      transactionName: asText(at(ws, s.row + 1, s.col + 1)),
+      performed: asText(val(/^has a benchmark study been performed/)),
+      year: asText(val(/when has the benchmark/)),
+      numberOfCompanies: asNumber(val(/^number of companies/)),
+      maximum: asNumber(val(/^maximum$/)),
+      upperQuartile: asNumber(val(/^75th/)),
+      median: asNumber(val(/^median$/)),
+      lowerQuartile: asNumber(val(/^25th/)),
+      minimum: asNumber(val(/^minimum$/)),
+      yearsSelected: asText(val(/^which years/)),
+      comparabilityAdjustments: asText(val(/comparability adjustments/)),
+    };
+    const hasContent = b.performed || b.median !== null || b.numberOfCompanies !== null;
+    if (!hasContent) return;
+    const yes = (b.performed ?? "").toLowerCase() === "yes";
+    const label = `Benchmark bij transactie ${b.transactionNumber ?? "?"}`;
+    if (yes && b.median === null) ctx.add("warning", ws.name, `${label}: uitgevoerd, maar mediaan ontbreekt.`, addr(s.row, s.col));
+    if (b.lowerQuartile !== null && b.upperQuartile !== null && b.lowerQuartile > b.upperQuartile) {
+      ctx.add("warning", ws.name, `${label}: 25e percentiel is hoger dan het 75e.`);
+    }
+    if (!yes && b.median !== null) ctx.add("info", ws.name, `${label}: niet uitgevoerd volgens de sheet, maar er staan wel cijfers.`);
+    out.push(b);
+  });
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Jaarcijfers
+// ---------------------------------------------------------------------------
+
+const STATEMENT_KEYS: [RegExp, string][] = [
+  [/^revenue/, "revenue"],
+  [/^cost of goods sold/, "cogs"],
+  [/^gross profit/, "gross_profit"],
+  [/^operating expenses/, "operating_expenses"],
+  [/^operating profit/, "operating_profit"],
+  [/^interest received/, "interest_received"],
+  [/^interest paid/, "interest_paid"],
+  [/^extraordinary/, "extraordinary_items"],
+  [/^results? from subsidiaries/, "results_subsidiaries"],
+  [/^result before tax/, "result_before_tax"],
+  [/^tax$/, "tax"],
+  [/^net result/, "net_result"],
+  [/^operating margin/, "operating_margin"],
+];
+
+function parseStatements(ws: Worksheet, ctx: Ctx): ClientData["financialStatements"] {
+  const expl = explanationCol(ws);
+  const fy = findFirst(ws, /^financial year/, { maxCol: expl - 1 });
+  const fyVal = fy ? valueRightOf(ws, fy.row, fy.col, expl) : null;
+  const valueCol = fyVal?.col;
+  const cur = findFirst(ws, /^currency$/, { maxCol: expl - 1 });
+  const desc = findFirst(ws, /^description$/, { maxCol: expl - 1 });
+  if (!desc || !valueCol) {
+    ctx.add("warning", ws.name, "Opzet van de jaarcijfers niet herkend (labels 'Financial year' en 'Description').");
+    return { financialYear: null, currency: null, lines: [] };
+  }
+  const lines: ClientData["financialStatements"]["lines"] = [];
+  for (let r = desc.row + 1; r <= ws.rowCount; r++) {
+    const label = asText(at(ws, r, desc.col));
+    if (!label) continue;
+    const nl = normLabel(label);
+    const raw = at(ws, r, valueCol);
+    const value = asNumber(raw);
+    if (raw !== null && value === null && !/margin/.test(nl)) {
+      ctx.add("warning", ws.name, `Waarde bij '${label}' is geen getal.`, addr(r, valueCol));
+    }
+    lines.push({
+      key: STATEMENT_KEYS.find(([p]) => p.test(nl))?.[1] ?? null,
+      label,
+      value,
+    });
+  }
+  if (lines.every((l) => l.value === null)) ctx.add("warning", ws.name, "Geen bedragen ingevuld in de jaarcijfers.");
+  return {
+    financialYear: asInt(fyVal?.value ?? null),
+    currency: cur ? asText(at(ws, cur.row, valueCol)) : null,
+    lines,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Organogrammen (alleen aantal afbeeldingen; de afbeeldingen zelf volgen bij Word)
+// ---------------------------------------------------------------------------
+
+function parseCharts(ws: Worksheet, ctx: Ctx): ClientData["charts"] {
+  const expl = explanationCol(ws);
+  const legal = findFirst(ws, /^legal structure chart/);
+  const org = findFirst(ws, /^organi[sz]ational chart/);
+  const images = ws.getImages().map((img) => ({ row: img.range.tl.nativeRow + 1, col: img.range.tl.nativeCol + 1 }));
+  const clientImages = images.filter((i) => i.col < expl);
+  const count = (from: number, to: number) => clientImages.filter((i) => i.row >= from && i.row < to).length;
+  const out: ClientData["charts"] = [];
+  if (legal) out.push({ kind: "legal", images: count(legal.row, org?.row ?? Infinity) });
+  if (org) out.push({ kind: "organisational", images: count(org.row, Infinity) });
+  for (const ch of out) {
+    if (ch.images === 0) {
+      ctx.add("warning", ws.name, `Geen afbeelding gevonden voor het ${ch.kind === "legal" ? "juridische organogram" : "organisatieschema"}.`);
+    }
+  }
+  return out;
+}

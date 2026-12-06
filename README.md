@@ -75,8 +75,37 @@ npm run dev
 Controles:
 
 ```bash
-npx tsc --noEmit && npm run lint && npm run build
+npx tsc --noEmit && npm run lint && npm test && npm run build
 ```
+
+### Import van de client data sheet
+
+De import (`src/lib/import/`) zoekt op labels en kopteksten, niet op vaste
+celadressen. Regels en transacties mogen worden ingevoegd; een sectie eindigt
+bij het eerstvolgende label "Example" (of "Total" bij personeel).
+Intercompany-transacties beginnen bij een volgnummer in de #-kolom; elke
+regel op het tabblad Financial Transactions met een geldgever, geldnemer of
+bedrag wordt een afzonderlijke financiële transactie. Het geuploade bestand
+wordt niet bewaard, alleen naam, hash, de gegevens en het controleverslag.
+Tabblad General wordt getoond met een beoordelingsmarkering en gaat bewust
+niet automatisch naar Word.
+
+Elke transactie krijgt een vaste sleutel. Bij een nieuwe import of een nieuw
+boekjaar wordt een bestaande transactie herkend (intercompany op naam,
+financieel op categorie + partijen + valuta), zodat de bijbehorende teksten
+behouden blijven.
+
+`npm test` draait de importtests op synthetische dummybestanden
+(`src/lib/import/__tests__/fixture.ts`). Zet nooit echte clientbestanden in de
+repository.
+
+### Jaardossiers
+
+Een dossier is klant + boekjaar. "Nieuw jaar aanmaken op basis van dit jaar"
+(`roll_forward_dossier`) neemt alle gegevens en teksten over; teksten krijgen
+de status `overgenomen` als niet-blokkerende markering. Een dossier met status
+`definitief` is bevroren (ook voor de server); alleen de superuser kan het
+heropenen.
 
 ### Databasetests
 
@@ -90,7 +119,9 @@ psql -d lf_test -v ON_ERROR_STOP=1 \
   -f supabase/tests/auth_stub.sql \
   -f supabase/migrations/20261206000000_foundation.sql \
   -f supabase/migrations/20261206120000_explicit_grants.sql \
-  -f supabase/tests/foundation_test.sql
+  -f supabase/migrations/20261206140000_import_and_rollforward.sql \
+  -f supabase/tests/foundation_test.sql \
+  -f supabase/tests/import_rollforward_test.sql
 ```
 
 Gebruik `auth_stub.sql` nooit in Supabase zelf.

@@ -12,6 +12,11 @@ const nextConfig: NextConfig = {
   // Elke pagina hoort bij een ingelogde gebruiker en wordt per verzoek
   // opgebouwd; Cache Components staat daarom bewust uit.
   poweredByHeader: false,
+  // Client data sheets worden via een server action geupload (max. 4 MB;
+  // Vercel staat maximaal 4,5 MB per verzoek toe).
+  experimental: {
+    serverActions: { bodySizeLimit: "4.2mb" },
+  },
   turbopack: {
     rules: {
       "*.css": {
