@@ -133,8 +133,11 @@ describe("sectie-indeling", () => {
     expect(lb("Germany").templateKey).toBe("rule.legal_basis.de");
     expect(lb("Poland").templateKey).toBe("rule.legal_basis.pl");
     expect(lb("Japan").templateKey).toBe("rule.legal_basis.jp");
-    expect(lb("Mexico").templateKey).toBe("rule.legal_basis.other");
-    expect(lb("Mexico").warning).toMatch(/Mexico/);
+    expect(lb("Mexico").templateKey).toBe("rule.legal_basis.mx");
+    expect(lb("Mexico").warning).toMatch(/MXN 13 mln/);
+    expect(lb("Panama").templateKey).toBe("rule.legal_basis.pa");
+    expect(lb("Brazil").templateKey).toBe("rule.legal_basis.other");
+    expect(lb("Brazil").warning).toBeDefined();
     expect(lb("UK").templateKey).toBe("rule.legal_basis.gb");
     expect(lb(null).warning).toMatch(/niet ingevuld/);
     expect(lb("Austria").warning).toMatch(/EUR 50 mln/);

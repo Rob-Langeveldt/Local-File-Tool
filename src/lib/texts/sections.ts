@@ -227,6 +227,14 @@ export const LOCAL_FILE_THRESHOLDS: Record<string, string> = {
   au: "Australië: documentatie is niet verplicht maar nodig voor penalty protection; de Local File in ATO-formaat geldt alleen voor Country-by-Country reporting entities (groepsinkomen boven AUD 1 mrd). Vereenvoudigde opties in PCG 2017/2.",
   nz: "Nieuw-Zeeland: geen wettelijke Local File-plicht; documentatie op verzoek. Kleine bedrijven kunnen soms volstaan met de transfer pricing questionnaire van Inland Revenue.",
   tr: "Turkije: het jaarlijkse transfer pricing report geldt voor belastingplichtigen bij het Large Taxpayers Office (alle gelieerde transacties) en voor andere vennootschappen alleen voor transacties met buitenlandse gelieerde partijen en vrijhandelszones. Master File pas vanaf TRY 500 mln omzet en activa.",
+  mx: "Mexico: documentatie (art. 76, IX LISR) vervalt bij omzet vorig jaar tot MXN 13 mln (MXN 3 mln bij beroepsdiensten), met uitzonderingen. De Local File van art. 76-A geldt alleen boven de drempel van art. 32-H CFF (geïndexeerd, ca. MXN 1,06 mrd); indienen in het Spaans uiterlijk 15 mei. Controleer wijzigingen voor 2026.",
+  bz: "Belize: geen transfer pricing-wetgeving gevonden; de tekst gaat uit van vrijwillige documentatie. Controleer per dossier of dat nog klopt.",
+  cr: "Costa Rica: de informatieaangifte geldt voor grote belastingplichtigen, vrijezonebedrijven en partijen met gelieerde transacties boven 1.000 basissalarissen. Master File en Local File aanleveren binnen 10 werkdagen na verzoek, in het Spaans.",
+  sv: "El Salvador: informatieaangifte F-982 bij gelieerde transacties vanaf USD 571.429 (uiterlijk 31 maart). De studie moet beschikbaar zijn bij de aangifte. De OECD-verwijzing in art. 62-A is in 2018 door het Constitutionele Hof vernietigd: OECD alleen als guidance.",
+  gt: "Guatemala: alleen transacties met niet-ingezeten gelieerde partijen; geen drempel. Documentatie in het Spaans, binnen 20 werkdagen na verzoek. Reglement (Acuerdo Gubernativo 213-2013) en artikelindeling niet primair geverifieerd.",
+  hn: "Honduras: vrijstelling voor kleine belastingplichtigen met omzet onder USD 1 mln (Acuerdo DEI-SG-004-2016) en voor alleen binnenlandse transacties (art. 113 Código Tributario). Jaarlijkse informatieaangifte; studie alleen op verzoek.",
+  ni: "Nicaragua: geldt ook voor transacties met vrijezonebedrijven. Artikelnummers 93-106 Ley 822 komen uit secundaire bronnen; reglement niet primair geverifieerd.",
+  pa: "Panama: informatieaangifte formulier 930 binnen zes maanden na het boekjaar; studie binnen 45 dagen na verzoek, in het Spaans. Geldt voor transacties met gelieerde partijen in andere jurisdicties.",
   ca: "Canada: de tekst volgt het oude art. 247 (boekjaren die beginnen vóór 5 november 2025; aanlevering binnen drie maanden). Voor latere boekjaren geldt het nieuwe regime van S.C. 2026, c. 3 (o.a. aanlevering binnen 30 dagen, vereenvoudigd regime Part XCVIII ITR nog in ontwerp); pas dan de tekst aan.",
 };
 
