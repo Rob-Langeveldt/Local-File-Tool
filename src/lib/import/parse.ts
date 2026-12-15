@@ -239,7 +239,8 @@ function parseIntro(ws: Worksheet, ctx: Ctx) {
   if (!groupName) ctx.add("warning", sheet, "Naam MNE-groep niet ingevuld.");
   if (!financialYear) ctx.add("warning", sheet, "Boekjaar niet (als jaartal) ingevuld.");
   // Land van de local file (nieuwe cel in de sheet; ontbreekt in oudere versies)
-  const country = asText(labelValue(/^country\b/));
+  // undefined = de sheet heeft (nog) geen landcel; null = cel aanwezig maar leeg
+  const country = findFirst(ws, /^country\b/, { maxCol: expl - 1 }) ? asText(labelValue(/^country\b/)) : undefined;
 
   // Juridische entiteiten
   const entities: ClientData["entities"] = [];

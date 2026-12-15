@@ -328,7 +328,7 @@ function tocXml(): string {
     run("Table of Contents", { b: true, color: "008080", sz: 46 }),
   );
   const field =
-    `<w:p><w:pPr><w:pStyle w:val="Inhopg1"/></w:pPr><w:r><w:fldChar w:fldCharType="begin" w:dirty="true"/></w:r><w:r><w:instrText xml:space="preserve"> TOC \\o "1-3" \\h \\z \\u </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>` +
+    `<w:p><w:pPr><w:pStyle w:val="Inhopg1"/></w:pPr><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> TOC \\o "1-3" \\h \\z \\u </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>` +
     `<w:r>${rPr({ i: true, color: "808080" })}<w:t xml:space="preserve">The table of contents is generated when the document is opened in Word (choose &quot;Yes&quot; when Word asks to update fields, or right-click here and choose Update Field).</w:t></w:r>` +
     `<w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>`;
   return title + field;

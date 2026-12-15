@@ -101,6 +101,9 @@ export const PLACEHOLDERS: Record<string, string> = {
   transactie: "Naam van de transactie (alleen in transactieteksten)",
   transactienummer: "Nummer van de transactie (alleen in transactieteksten)",
   beleid: "Toegepast TP-beleid uit de sheet (alleen in transactieteksten)",
+  verkoper: "Verkoper/dienstverlener van de transactie uit de sheet (alleen in transactieteksten)",
+  koper: "Koper/afnemer van de transactie uit de sheet (alleen in transactieteksten)",
+  land: "Land van de local file uit de sheet",
 };
 
 /** Controleert dat een document alleen toegestane elementen bevat (invoer uit de browser). */

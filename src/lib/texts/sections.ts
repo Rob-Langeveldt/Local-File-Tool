@@ -10,6 +10,7 @@
  */
 import type { ClientData, FinancialTransaction, IcTransaction } from "@/lib/import/schema";
 import { methodRows, ruleSetFor, RULE_SET_LABEL } from "./methods";
+import { countryCode, countryName } from "./countries";
 import { TEMPLATE_BY_KEY } from "./defaults";
 import type { TableRef } from "./tables";
 
@@ -91,7 +92,16 @@ export function generatedTexts(groups: SectionGroup[]): { key: string; title: st
 
 function icSections(data: ClientData, t: IcTransaction): SectionDef[] {
   const p = `ic:${t.key}`;
-  const values = { transactie: t.name ?? `Transaction ${t.number}`, transactienummer: String(t.number), ...(t.tpPolicy ? { beleid: t.tpPolicy } : {}) };
+  const parties = (xs: (string | null)[]) => [...new Set(xs.filter((x): x is string => !!x))].join(" and ");
+  const seller = parties(t.lines.map((l) => l.seller));
+  const buyer = parties(t.lines.map((l) => l.buyer));
+  const values = {
+    transactie: t.name ?? `Transaction ${t.number}`,
+    transactienummer: String(t.number),
+    ...(t.tpPolicy ? { beleid: t.tpPolicy } : {}),
+    ...(seller ? { verkoper: seller } : {}),
+    ...(buyer ? { koper: buyer } : {}),
+  };
   const v = { values };
   const ic = t.key;
   const out: SectionDef[] = [
@@ -187,15 +197,42 @@ function ftSections(t: FinancialTransaction): SectionDef[] {
  * Indeling volgens het Word-sjabloon van Borgen: per hoofdstuk de vaste tekst,
  * met de tabellen uit de client data sheet op dezelfde plek als in het sjabloon.
  */
+/**
+ * Laatste alinea van 1.2: de wettelijke grondslag in het land van de local file.
+ * Zonder landcel (oudere sheets) geldt Nederland; voor een land zonder eigen
+ * tekst de algemene OECD-tekst met een waarschuwing.
+ */
+function legalBasis(data: ClientData | null): SectionDef {
+  const code = data?.country === undefined ? "nl" : countryCode(data.country);
+  const own = code && TEMPLATE_BY_KEY.has(`rule.legal_basis.${code}`) ? code : "other";
+  const warning =
+    code === null
+      ? "Het land is niet ingevuld in de client data sheet; de algemene OECD-tekst wordt gebruikt."
+      : own === "other"
+        ? `Voor ${countryName(code)} is nog geen landspecifieke wettekst; de algemene OECD-tekst wordt gebruikt. Vul de lokale wet- en regelgeving aan.`
+        : undefined;
+  return { key: "r.ch1.legal_basis", title: "1.2 Wettelijke grondslag (afhankelijk van het land)", kind: "R", templateKey: `rule.legal_basis.${own}`, basis: own, warning };
+}
+
+/** Operating margin buiten (0%, 50%): in de tabel "n.a.", maar wel melden (negatieve marge kan een rode vlag zijn). */
+function marginWarning(data: ClientData | null): string | undefined {
+  const om = data?.financialStatements.lines.find((l) => l.key === "operating_margin")?.value;
+  if (om === null || om === undefined || (om > 0 && om < 0.5)) return undefined;
+  const pct = `${(om * 100).toFixed(2).replace(".", ",")}%`;
+  return om <= 0
+    ? `De operating margin is ${pct}. In de tabel staat "n.a."; een negatieve of nulmarge kan voor een routinematige entiteit een rode vlag zijn. Overweeg dit in de tekst toe te lichten.`
+    : `De operating margin is ${pct} (50% of hoger). In de tabel staat "n.a."; controleer de cijfers.`;
+}
+
 /** De Amerikaanse paragrafen 5.7-5.16 komen alleen in het rapport als het land United States is. */
 export function isUnitedStates(country: string | null | undefined): boolean {
-  return !!country && /^(united states( of america)?|usa?|u\.s\.a?\.?|verenigde staten)$/i.test(country.trim());
+  return countryCode(country) === "us";
 }
 
 export function buildSections(data: ClientData | null): SectionGroup[] {
   const groups: SectionGroup[] = [
     { id: "front", title: "Abbreviations", sections: [{ key: "a.abbreviations", title: "Abbreviations", kind: "A", tables: [{ kind: "abbreviations" }] }] },
-    { id: "ch1", title: "1 Objectives and Scope", sections: [S("std.ch1.objectives"), S("std.ch1.masterfile"), S("std.ch1.localfile")] },
+    { id: "ch1", title: "1 Objectives and Scope", sections: [S("std.ch1.objectives"), S("std.ch1.masterfile"), S("std.ch1.localfile"), legalBasis(data)] },
     {
       id: "ch2",
       title: "2 Executive Summary",
@@ -266,7 +303,7 @@ export function buildSections(data: ClientData | null): SectionGroup[] {
     id: "ch7",
     title: "7 Financial Information",
     sections: [
-      S("std.ch7.position_intro", { tables: [{ kind: "statements" }], tablesFirst: true }),
+      S("std.ch7.position_intro", { tables: [{ kind: "statements" }], tablesFirst: true, warning: marginWarning(data) }),
       generalRule(data, "r.ch7.tax_position", "7.2 Tax position", 4, "std.ch7.tax_position"),
     ],
   });
@@ -280,6 +317,9 @@ export function placeholderValues(data: ClientData | null, fiscalYear: number): 
   const afk = data?.coveredGroup.abbreviation ?? klant;
   if (afk) out.afkorting = afk;
   if (data?.groupName) out.groep = data.groupName;
+  const code = data?.country === undefined ? "nl" : countryCode(data?.country);
+  if (code && code !== "other") out.land = countryName(code);
+  else if (data?.country) out.land = data.country;
   return out;
 }
 

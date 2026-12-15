@@ -53,9 +53,15 @@ The information included in the Local File supplements the Master File and helps
 
 - Local entity;
 - Controlled transactions; and
-- Financial information.
-
+- Financial information.`),
+  // Wettelijke grondslag per land (1.2, laatste alinea). Alleen Nederland is door Rob beoordeeld;
+  // overige landen zijn concept en moeten met bron worden aangeleverd of beoordeeld.
+  T("rule.legal_basis.nl", "1 Objectives and Scope", "1.2 Wettelijke grondslag: Nederland", `
 This document contains the Local File for {afkorting} and is prepared with the aim to meet the requirements set out by the OECD Guidelines and in Article 8b and Article 29b of the Dutch Corporate Income Tax Act[^Dutch corporate income tax act 1969 (Wet op de vennootschapsbelasting 1969).] and the Dutch Decree nr. 2022-0000139020[^Decree of the State Secretary for Finance of 14 June 2022, no. 2022-0000139020, laying down rules on the application of the arm's length principle and the Transfer Pricing Guidelines for Multinational Enterprises and Tax Administrations (OECD Guidelines).] regarding the practical application of the arm's length principle and the exact contents of the Local File.`),
+  T("rule.legal_basis.us", "1 Objectives and Scope", "1.2 Wettelijke grondslag: United States", `
+This document contains the Local File for {afkorting} and is prepared with the aim to meet the requirements of Section 482 of the U.S. Internal Revenue Code ("IRC")[^U.S. Internal Revenue Code of 1986, as amended, Section 482.] and the related Treasury Regulations, in particular the documentation requirements of Treas. Reg. § 1.6662-6(d)[^Treasury Regulations, 26 CFR § 1.6662-6(d), documentation requirements for the net adjustment penalty.], as well as the OECD Guidelines.`, true),
+  T("rule.legal_basis.other", "1 Objectives and Scope", "1.2 Wettelijke grondslag: algemeen (land zonder eigen tekst)", `
+This document contains the Local File for {afkorting} and is prepared with the aim to meet the requirements set out by the OECD Guidelines, in particular Annex II to Chapter V regarding the contents of the Local File[^OECD (2022), Transfer Pricing Guidelines, Chapter V, Annex II.], and the transfer pricing documentation requirements applicable in {land}.`, true),
 
   // ---------------------------------------------------------------- Hoofdstuk 2
   T("std.ch2.intro", "2 Executive summary", "2 Executive summary (inleiding)", `
@@ -266,11 +272,11 @@ To support the arm's length nature of an intercompany transaction an economic an
   T("std.ic.comparability_internal_cup", "6.3 Per intercompany-transactie", "Comparability analysis (bij Internal CUP, in plaats van Economic Analysis)", `
 ### Comparability Analysis
 
-The application of the CUP method requires an examination of the five comparability factors. Given the fact that all of the five comparability factors show relevant and material similarities, it has been observed that the transactions between (Company A) as the secondment service recipient and a third party payroll service provider can be considered a CUP for the secondment service transaction. Based on the amounts involved, number of services performed as well as available data, the transactions involving (Company A) have been analysed and were used to examine the five comparability factors. These transactions can be considered a reliable CUP, as an independent third party company has performed similar services under similar conditions.
+The application of the CUP method requires an examination of the five comparability factors. Given the fact that all of the five comparability factors show relevant and material similarities, it has been observed that comparable transactions between {verkoper} or {koper} and independent third parties can be considered a CUP for the {transactie}. Based on the amounts involved, the volume of the transactions as well as the available data, these uncontrolled transactions have been analysed and were used to examine the five comparability factors. These transactions can be considered a reliable CUP, as independent parties have engaged in similar transactions under similar conditions.
 
 #### Characteristics of property or services
 
-Characteristics of the service that may be important to consider include the physical features of the service, its quality and reliability, the availability and volume of supply, etc.
+Characteristics of the property or service that may be important to consider include the physical features of the property, the nature and extent of the service, its quality and reliability, the availability and volume of supply, etc.
 
 #### Functional analysis
 

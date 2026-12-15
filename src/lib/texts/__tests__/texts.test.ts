@@ -125,6 +125,16 @@ describe("sectie-indeling", () => {
     expect(ch5("Netherlands")).not.toContain("std.ch5.us");
     expect(ch5(null)).not.toContain("std.ch5.us");
   });
+  it("kiest de wettelijke grondslag in 1.2 op basis van het land", () => {
+    const lb = (country: string | null | undefined) => allSections(buildSections({ ...data, country })).find((x) => x.key === "r.ch1.legal_basis")!;
+    expect(lb(undefined).templateKey).toBe("rule.legal_basis.nl");
+    expect(lb(undefined).warning).toBeUndefined();
+    expect(lb("United States").templateKey).toBe("rule.legal_basis.us");
+    expect(lb("Germany").templateKey).toBe("rule.legal_basis.other");
+    expect(lb("Germany").warning).toMatch(/Germany/);
+    expect(lb(null).warning).toMatch(/niet ingevuld/);
+    expect(placeholderValues({ ...data, country: "Germany" }, 2025).land).toBe("Germany");
+  });
   it("nummert financiële transacties door na de intercompany-transacties", () => {
     expect(groups.find((g) => g.id.startsWith("ft:"))?.title).toMatch(/^6\.3\.8 Financial Transaction A1/);
   });
