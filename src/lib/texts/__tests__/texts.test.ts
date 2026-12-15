@@ -6,7 +6,7 @@ import { buildLibrary, docHash, withGenerated } from "../library";
 import { methodRows, ruleSetFor } from "../methods";
 import { fillPlaceholders, fromMarkup, PLACEHOLDERS, sanitizeDoc, toPlain } from "../richtext";
 import { allSections, buildSections, generatedTexts, placeholderValues, policyPercent } from "../sections";
-import { buildTable } from "../tables";
+import { abbreviationTable, BLANK, buildTable, NA, operatingMarginShown, usesAbbreviation } from "../tables";
 import { fromLibrary, sectionState, type TextRow } from "../state";
 
 const ic = (number: number, tpMethod: string | null, hasBenchmark = "Yes") => ({
@@ -84,7 +84,9 @@ describe("sectie-indeling", () => {
     expect(sections.find((s) => s.key === `${k1}.adjustments`)?.templateKey).toBe("rule.ic.adjustments.yes");
     const k2 = `ic:${data.icTransactions[1].key}`;
     expect(sections.find((s) => s.key === `${k2}.method.others`)?.templateKey).toBe("rule.method.internal_cup.others");
-    expect(sections.find((s) => s.key === `${k2}.economic`)?.kind).toBe("H");
+    // Interne CUP: vergelijkbaarheidsanalyse in plaats van economische analyse
+    expect(sections.find((s) => s.key === `${k2}.economic`)).toBeUndefined();
+    expect(sections.find((s) => s.key === `${k2}.comparability`)?.templateKey).toBe("std.ic.comparability_internal_cup");
     const k7 = `ic:${data.icTransactions[6].key}`;
     expect(sections.find((s) => s.key === `${k7}.method.manual`)?.warning).toMatch(/geen regeltekst/);
   });
@@ -111,10 +113,17 @@ describe("sectie-indeling", () => {
   it("conclusie per transactie hangt af van de benchmark en waarschuwt buiten de range", () => {
     const k1 = `ic:${data.icTransactions[0].key}.conclusion`;
     expect(sections.find((s) => s.key === k1)?.templateKey).toBe("rule.ic.conclusion.benchmark");
-    expect(sections.find((s) => s.key === `ic:${data.icTransactions[1].key}.conclusion`)?.templateKey).toBe("rule.ic.conclusion.no_benchmark");
+    expect(sections.find((s) => s.key === `ic:${data.icTransactions[1].key}.conclusion`)?.templateKey).toBe("rule.ic.conclusion.internal_cup");
     const d = { ...data, icTransactions: [{ ...data.icTransactions[0], tpPolicy: "Cost plus 2%" }], benchmarks: [{ ...data.benchmarks[0], lowerQuartile: 0.031, upperQuartile: 0.081 }] };
     expect(allSections(buildSections(d)).find((s) => s.key === k1)?.warning).toMatch(/buiten de interkwartielrange/);
     expect(policyPercent("Cost plus 5,5%")).toBeCloseTo(0.055);
+  });
+  it("neemt de Amerikaanse paragrafen alleen op bij land United States", () => {
+    const ch5 = (country: string | null) => buildSections({ ...data, country }).find((g) => g.id === "ch5")!.sections.map((x) => x.key);
+    expect(ch5("United States")).toContain("std.ch5.us");
+    expect(ch5("USA")).toContain("std.ch5.us");
+    expect(ch5("Netherlands")).not.toContain("std.ch5.us");
+    expect(ch5(null)).not.toContain("std.ch5.us");
   });
   it("nummert financiële transacties door na de intercompany-transacties", () => {
     expect(groups.find((g) => g.id.startsWith("ft:"))?.title).toMatch(/^6\.3\.8 Financial Transaction A1/);
@@ -137,7 +146,8 @@ describe("tabellen", () => {
   it("vult de tabellen uit de sheet", () => {
     const d = { ...data, icTransactions: [{ ...data.icTransactions[0], tpPolicy: "Cost plus 5%", lines: [{ seller: "DHB", buyer: "DPB", currency: "EUR", amount: 450000 }, { seller: "DHB", buyer: "DSB", currency: "EUR", amount: 275000 }] }] };
     const vol = buildTable(d, { kind: "ic_volumes" })!;
-    expect(vol.rows).toEqual([["1", "Transaction 1", "DHB", "DPB", "EUR", "450,000"], ["", "", "DHB", "DSB", "EUR", "275,000"]]);
+    expect(vol.rows).toEqual([["1", "Transaction 1", "DHB", "DPB", "EUR", "450,000"], [BLANK, BLANK, "DHB", "DSB", "EUR", "275,000"]]);
+    expect(buildTable(d, { kind: "ic_method_summary", ic: d.icTransactions[0].key })!.rows[1]).toEqual(["Profit level indicator selected:", NA]);
     expect(buildTable(d, { kind: "ic_summary" })!.rows[0]).toEqual(["1", "Transaction 1", "TNMM", "Cost plus 5%"]);
     const bm = buildTable(d, { kind: "ic_benchmark", ic: d.icTransactions[0].key })!;
     expect(bm.rows.find((r) => r[0] === "Median")).toBeDefined();
@@ -146,6 +156,22 @@ describe("tabellen", () => {
     const ab = buildTable(data, { kind: "abbreviations" })!;
     expect(ab.rows.find((r) => r[0] === "DNL")?.[1]).toBe("Dummy Group Netherlands");
     expect(buildTable(data, { kind: "ft_terms", ft: data.financialTransactions[0].key })!.rows[0]).toEqual(["Lender:", "DHB"]);
+  });
+  it("neemt in Word alleen gebruikte afkortingen op", () => {
+    expect(usesAbbreviation("the CUPs and TNMM", "CUP")).toBe(true);
+    expect(usesAbbreviation("CUPID", "CUP")).toBe(false);
+    expect(usesAbbreviation("R&D costs", "R&D")).toBe(true);
+    const rows = abbreviationTable(data, "DNL applies the TNMM. OECD").rows.map((r) => r[0]);
+    expect(rows).toEqual(["DNL", "OECD", "TNMM"]);
+  });
+  it("toont operating margin alleen tussen 0% en 50%", () => {
+    expect([-0.01, 0, 0.0419, 0.4999, 0.5, 0.7, null].map(operatingMarginShown)).toEqual([false, false, true, true, false, false, false]);
+    const d = { ...data, financialStatements: { financialYear: 2025, currency: "EUR", lines: [
+      { key: "revenue", label: "Revenue", value: 100 }, { key: "net_result", label: "Net result", value: 60 }, { key: "operating_margin", label: "Operating margin", value: 0.6 } ] } };
+    const st = buildTable(d, { kind: "statements" })!;
+    expect(st.rows.at(-1)).toEqual(["Operating margin", NA]);
+    expect(st.boxedRows).toHaveLength(2);
+    for (const i of st.spacerRows!) expect(st.rows[i]).toEqual(["", ""]);
   });
 });
 

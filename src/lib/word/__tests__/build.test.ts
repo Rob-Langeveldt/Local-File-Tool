@@ -16,6 +16,7 @@ async function build(file: Buffer | ArrayBuffer) {
   const parsed = await parseClientDataSheet(file as Buffer);
   const data = parsed.data!;
   assignKeys(data, null); // zoals bij het uploaden: elke transactie een vaste sleutel
+  if (process.env.WORD_COUNTRY) data.country = process.env.WORD_COUNTRY;
   const groups = buildSections(data);
   const library = withGenerated(buildLibrary([]), generatedTexts(groups));
   const values = placeholderValues(data, 2025);

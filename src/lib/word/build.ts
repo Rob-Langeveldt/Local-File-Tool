@@ -3,12 +3,12 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import JSZip from "jszip";
 import type { ClientData } from "@/lib/import/schema";
-import { fillPlaceholders, isEmptyDoc, type Block, type Inline, type RichDoc } from "@/lib/texts/richtext";
+import { fillPlaceholders, isEmptyDoc, toPlain, type Block, type Inline, type RichDoc } from "@/lib/texts/richtext";
 import type { SectionDef, SectionGroup } from "@/lib/texts/sections";
-import { buildTable, type TableModel } from "@/lib/texts/tables";
+import { abbreviationTable, buildTable, type TableModel } from "@/lib/texts/tables";
 import { methodRows, ruleSetFor } from "@/lib/texts/methods";
 import { APPENDICES, headingFor } from "./outline";
-import { BODY_PPR, esc, heading, para, PETROL_DARK, rPr, run, subheading, type RunOpts } from "./xml";
+import { BODY_PPR, esc, heading, HEADING_ABSTRACT, HEADING_NUM, para, PETROL_DARK, rPr, run, subheading, type RunOpts } from "./xml";
 
 export type ChartImage = { kind: "legal" | "organisational"; mime: string; data: Uint8Array; width: number; height: number };
 
@@ -30,7 +30,7 @@ class Doc {
   footnotes: string[] = [];
   nums: string[] = [];
   rels: { id: string; target: string; data: Uint8Array }[] = [];
-  private nextNum = 900;
+  private nextNum = 1000; // 900/901 zijn de vaste lijsten (genummerde opsomming, kopnummering)
   private nextDraw = 1;
 
   footnote(text: string): string {
@@ -113,57 +113,149 @@ function blocks(doc: Doc, content: Block[], base: RunOpts = {}, pPr = BODY_PPR):
 // ---------------------------------------------------------------- tabellen
 
 type CellContent = string | RichDoc;
-const BORDER = (sz = 4) => `w:val="single" w:sz="${sz}" w:space="0" w:color="${PETROL_DARK}"`;
+const BORDER = (sz = 4, color = PETROL_DARK) => `w:val="single" w:sz="${sz}" w:space="0" w:color="${color}"`;
+const NIL = 'w:val="nil"';
 
-function cell(doc: Doc, width: number, content: CellContent, o: { fill?: boolean; head?: boolean; bold?: boolean; right?: boolean; span?: number } = {}): string {
-  const color = o.fill ? "FFFFFF" : o.head ? PETROL_DARK : "000000";
-  const pPr = `<w:spacing w:before="20" w:after="20" w:line="240" w:lineRule="auto"/>${o.right ? '<w:jc w:val="right"/>' : ""}`;
-  const runOpts: RunOpts = { b: o.fill || o.head || o.bold, color, sz: 18 };
+/** Na een "/" mag Word de regel afbreken (zero-width space), zodat woorden niet midden in worden afgekapt. */
+const breakable = (t: string) => t.replace(/\//g, "/\u200b");
+
+type CellOpts = { fill?: string; head?: boolean; bold?: boolean; right?: boolean; span?: number; borders?: string; color?: string; indent?: number; sz?: number };
+
+function cell(doc: Doc, width: number, content: CellContent, o: CellOpts = {}): string {
+  const color = o.color ?? (o.fill ? "FFFFFF" : o.head ? PETROL_DARK : "000000");
+  const pPr = `<w:spacing w:before="20" w:after="20" w:line="240" w:lineRule="auto"/>${o.indent ? `<w:ind w:left="${o.indent}"/>` : ""}${o.right ? '<w:jc w:val="right"/>' : ""}`;
+  const runOpts: RunOpts = { b: !!o.fill || o.head || o.bold, color, sz: o.sz ?? 18 };
   const body =
     typeof content === "string"
-      ? para(pPr, run(content, runOpts))
+      ? para(pPr, run(breakable(content), runOpts))
       : blocks(doc, content.content, { sz: 18 }, `<w:spacing w:before="20" w:after="60" w:line="240" w:lineRule="auto"/><w:jc w:val="both"/>`) || para(pPr, "");
-  return `<w:tc><w:tcPr><w:tcW w:w="${width}" w:type="dxa"/>${o.span ? `<w:gridSpan w:val="${o.span}"/>` : ""}<w:tcBorders><w:top ${BORDER(o.fill ? 8 : 4)}/><w:left ${BORDER()}/><w:bottom ${BORDER(o.head ? 8 : 4)}/><w:right ${BORDER()}/></w:tcBorders>${o.fill ? `<w:shd w:val="clear" w:color="auto" w:fill="${PETROL_DARK}"/>` : ""}<w:vAlign w:val="center"/></w:tcPr>${body}</w:tc>`;
+  const borders =
+    o.borders ?? `<w:tcBorders><w:top ${BORDER(o.fill ? 8 : 4)}/><w:left ${BORDER()}/><w:bottom ${BORDER(o.head ? 8 : 4)}/><w:right ${BORDER()}/></w:tcBorders>`;
+  return `<w:tc><w:tcPr><w:tcW w:w="${width}" w:type="dxa"/>${o.span ? `<w:gridSpan w:val="${o.span}"/>` : ""}${borders}${o.fill ? `<w:shd w:val="clear" w:color="auto" w:fill="${o.fill}"/>` : ""}<w:vAlign w:val="center"/></w:tcPr>${body}</w:tc>`;
 }
 
+/** Benaderde breedte (twips) van tekst in Calibri 9 pt. */
+const textWidth = (t: string, bold = false) => Math.ceil(t.length * (bold ? 100 : 92));
+const PAD = 180; // celmarges links en rechts plus wat lucht
+
+/**
+ * Kolombreedtes: elke kolom minstens zo breed als het langste woord (afbreken mag
+ * alleen bij spaties en na "/"), smalle kolommen (#, valuta, bedragen) blijven
+ * smal, de rest van de ruimte gaat naar de tekstkolommen.
+ */
 function widths(t: { head: string[]; rows: CellContent[][]; numeric?: number[] }, cols: number): number[] {
   if (cols === 1) return [TEXT_WIDTH];
   const num = new Set(t.numeric ?? []);
-  const weight = Array.from({ length: cols }, (_, c) => {
-    if (num.has(c)) return 1.2;
-    const lens = [t.head[c] ?? "", ...t.rows.map((r) => (typeof r[c] === "string" ? (r[c] as string) : "x".repeat(200)))].map((s) => s.length);
-    const avg = lens.reduce((a, b) => a + b, 0) / Math.max(1, lens.length);
-    return Math.min(4, Math.max(0.5, avg / 12));
-  });
-  const total = weight.reduce((a, b) => a + b, 0);
-  const w = weight.map((x) => Math.round((x / total) * TEXT_WIDTH));
+  const texts = (c: number) => [t.head[c] ?? "", ...t.rows.map((r) => (typeof r[c] === "string" ? (r[c] as string) : toPlain(r[c] as RichDoc)))];
+  const min: number[] = [];
+  const want: number[] = [];
+  for (let c = 0; c < cols; c++) {
+    const all = texts(c);
+    const words = all.flatMap((x, i) => x.split(/[\s]+|(?<=\/)/).map((w) => textWidth(w, i === 0)));
+    min[c] = Math.max(...words, 250) + PAD;
+    const longest = Math.max(...all.map((x, i) => textWidth(x, i === 0)));
+    want[c] = Math.max(min[c], Math.min(longest + PAD, num.has(c) ? 2200 : 5200));
+  }
+  const total = want.reduce((a, b) => a + b, 0);
+  let w: number[];
+  if (total <= TEXT_WIDTH) {
+    // Extra ruimte naar de kolommen met lange tekst (niet naar #, valuta of bedragen)
+    const growable = want.map((x, c) => (!num.has(c) && x > 1200 ? x : 0));
+    const g = growable.reduce((a, b) => a + b, 0) || 1;
+    w = want.map((x, c) => x + Math.floor(((TEXT_WIDTH - total) * growable[c]) / g));
+  } else {
+    // Te weinig ruimte: alleen kolommen boven hun minimum inkrimpen
+    const minTotal = min.reduce((a, b) => a + b, 0);
+    if (minTotal >= TEXT_WIDTH) w = min.map((x) => Math.floor((x / minTotal) * TEXT_WIDTH));
+    else {
+      const slack = want.map((x, c) => x - min[c]);
+      const sl = slack.reduce((a, b) => a + b, 0) || 1;
+      w = want.map((x, c) => min[c] + Math.floor(((TEXT_WIDTH - minTotal) * slack[c]) / sl));
+    }
+  }
   w[w.length - 1] += TEXT_WIDTH - w.reduce((a, b) => a + b, 0);
   return w;
 }
 
-function table(doc: Doc, t: { title?: string; head: string[]; rows: CellContent[][]; numeric?: number[]; boldRows?: number[]; caption?: string; fillHead?: boolean }): string {
+const TBL_PR = (extra = "") =>
+  `<w:tblPr><w:tblW w:w="${TEXT_WIDTH}" w:type="dxa"/>${extra}<w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="70" w:type="dxa"/><w:right w:w="70" w:type="dxa"/></w:tblCellMar><w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="1" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/></w:tblPr>`;
+const tr = (cells: string, header = false, height?: number) =>
+  `<w:tr><w:trPr>${header ? "<w:tblHeader/>" : ""}<w:cantSplit/>${height ? `<w:trHeight w:val="${height}" w:hRule="exact"/>` : ""}</w:trPr>${cells}</w:tr>`;
+
+function captionOrGap(caption?: string) {
+  return caption
+    ? para('<w:pStyle w:val="Bijschrift"/><w:spacing w:before="60" w:after="220"/>', run(caption, { i: true, sz: 18 }))
+    : para('<w:spacing w:before="0" w:after="160"/>', "");
+}
+
+type TableSpec = { title?: string; head: string[]; rows: CellContent[][]; numeric?: number[]; boldRows?: number[]; spacerRows?: number[]; caption?: string; fillHead?: boolean };
+
+function table(doc: Doc, t: TableSpec): string {
   const cols = Math.max(t.head.length, ...t.rows.map((r) => r.length), 1);
-  const w = widths(t, cols);
+  const w = widths({ ...t, rows: t.rows.filter((_, i) => !(t.spacerRows ?? []).includes(i)) }, cols);
   const num = new Set(t.numeric ?? []);
   const bold = new Set(t.boldRows ?? []);
+  const spacer = new Set(t.spacerRows ?? []);
   const rows: string[] = [];
-  const tr = (cells: string, header = false) => `<w:tr><w:trPr>${header ? "<w:tblHeader/>" : ""}<w:cantSplit/></w:trPr>${cells}</w:tr>`;
-  if (t.title) rows.push(tr(cell(doc, TEXT_WIDTH, t.title, { fill: true, span: cols }), true));
-  if (t.head.length) rows.push(tr(t.head.map((h, i) => cell(doc, w[i], h, { fill: t.fillHead, head: !t.fillHead, right: num.has(i) })).join(""), true));
+  if (t.title) rows.push(tr(cell(doc, TEXT_WIDTH, t.title, { fill: PETROL_DARK, span: cols }), true));
+  if (t.head.length) rows.push(tr(t.head.map((h, i) => cell(doc, w[i], h, { fill: t.fillHead ? PETROL_DARK : undefined, head: !t.fillHead, right: num.has(i) })).join(""), true));
   t.rows.forEach((r, ri) => {
-    rows.push(tr(Array.from({ length: cols }, (_, i) => cell(doc, w[i], r[i] ?? "", { bold: bold.has(ri) || (!t.head.length && i === 0 && false), right: num.has(i) })).join("")));
+    if (spacer.has(ri)) {
+      rows.push(tr(Array.from({ length: cols }, (_, i) => cell(doc, w[i], "")).join(""), false, 160));
+      return;
+    }
+    rows.push(tr(Array.from({ length: cols }, (_, i) => cell(doc, w[i], r[i] ?? "", { bold: bold.has(ri), right: num.has(i) })).join("")));
   });
-  const tbl = `<w:tbl><w:tblPr><w:tblW w:w="${TEXT_WIDTH}" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="70" w:type="dxa"/><w:right w:w="70" w:type="dxa"/></w:tblCellMar><w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="1" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/></w:tblPr><w:tblGrid>${w.map((x) => `<w:gridCol w:w="${x}"/>`).join("")}</w:tblGrid>${rows.join("")}</w:tbl>`;
-  const after = t.caption
-    ? para('<w:pStyle w:val="Bijschrift"/><w:spacing w:before="60" w:after="220"/>', run(t.caption, { i: true, sz: 18 }))
-    : para('<w:spacing w:before="0" w:after="160"/>', "");
-  return tbl + after;
+  return `<w:tbl>${TBL_PR()}<w:tblGrid>${w.map((x) => `<w:gridCol w:w="${x}"/>`).join("")}</w:tblGrid>${rows.join("")}</w:tbl>` + captionOrGap(t.caption);
+}
+
+const STATEMENT_HEAD_FILL = "009999";
+
+/**
+ * Jaarcijfers zoals in het voorbeeld van Rob: donkere titelbalk, lichtere kop
+ * (boekjaar, valuta, omschrijving), daaronder geen lijnen tussen de regels,
+ * witregels tussen de blokken, streep onder de laatste post vóór een subtotaal
+ * en de uitkomsten (net result, operating margin) omkaderd.
+ */
+function statementTable(doc: Doc, m: TableModel): string {
+  const w = [TEXT_WIDTH - 2300, 2300];
+  const outer = BORDER(8);
+  const header = m.headerRows ?? 0;
+  const bold = new Set(m.boldRows ?? []);
+  const spacer = new Set(m.spacerRows ?? []);
+  const under = new Set(m.underlineRows ?? []);
+  const boxed = new Set(m.boxedRows ?? []);
+  const last = m.rows.length - 1;
+  const rows: string[] = [];
+  rows.push(tr(cell(doc, TEXT_WIDTH, m.title, { fill: PETROL_DARK, span: 2, sz: 22, borders: `<w:tcBorders><w:top ${outer}/><w:left ${outer}/><w:bottom ${NIL}/><w:right ${outer}/></w:tcBorders>` }), true));
+  m.rows.forEach((r, ri) => {
+    const isHead = ri < header;
+    const bottom = ri === last ? `<w:bottom ${outer}/>` : `<w:bottom ${NIL}/>`;
+    const labelBorders = `<w:tcBorders><w:top ${NIL}/><w:left ${outer}/>${bottom}<w:right ${NIL}/></w:tcBorders>`;
+    let valueBorders = `<w:tcBorders><w:top ${NIL}/><w:left ${NIL}/>${bottom}<w:right ${outer}/></w:tcBorders>`;
+    const fill = isHead ? STATEMENT_HEAD_FILL : undefined;
+    if (spacer.has(ri)) {
+      rows.push(tr(cell(doc, w[0], "", { borders: labelBorders }) + cell(doc, w[1], "", { borders: valueBorders }), false, 200));
+      return;
+    }
+    if (under.has(ri)) valueBorders = `<w:tcBorders><w:top ${NIL}/><w:left ${NIL}/><w:bottom ${BORDER(6, "000000")}/><w:right ${outer}/></w:tcBorders>`;
+    if (boxed.has(ri)) valueBorders = `<w:tcBorders><w:top ${BORDER(8)}/><w:left ${BORDER(8)}/><w:bottom ${BORDER(8)}/><w:right ${BORDER(8)}/></w:tcBorders>`;
+    const o = { fill, bold: bold.has(ri), color: isHead ? "FFFFFF" : "000000", sz: 18 };
+    rows.push(
+      tr(
+        cell(doc, w[0], r[0] ?? "", { ...o, indent: 567, borders: labelBorders }) + cell(doc, w[1], r[1] ?? "", { ...o, right: true, borders: valueBorders }),
+        isHead,
+      ),
+    );
+  });
+  return `<w:tbl>${TBL_PR()}<w:tblGrid>${w.map((x) => `<w:gridCol w:w="${x}"/>`).join("")}</w:tblGrid>${rows.join("")}</w:tbl>` + captionOrGap(m.caption);
 }
 
 function modelTable(doc: Doc, m: TableModel, fillHead = false): string {
   if (m.note) return para(BODY_PPR, run(m.note));
   if (!m.rows.length) return para(BODY_PPR, run(`[${m.title}: no data in the client data sheet]`, { highlight: true }));
-  return table(doc, { title: fillHead ? undefined : m.title, head: m.head, rows: m.rows, numeric: m.numeric, boldRows: m.boldRows, caption: m.caption, fillHead });
+  if (m.style === "statement") return statementTable(doc, m);
+  return table(doc, { title: fillHead ? undefined : m.title, head: m.head, rows: m.rows, numeric: m.numeric, boldRows: m.boldRows, spacerRows: m.spacerRows, caption: m.caption, fillHead });
 }
 
 // ---------------------------------------------------------------- opbouw
@@ -242,6 +334,30 @@ function tocXml(): string {
   return title + field;
 }
 
+/**
+ * Opmaak inhoudsopgave: hoofdstukken twee punten groter en vet in petrol,
+ * subhoofdstukken ingesprongen, paginanummers rechts met puntjes.
+ */
+const TOC_STYLES: Record<string, { sz: number; b: boolean; color?: string; left: number; hanging: number; before: number; after: number }> = {
+  Inhopg1: { sz: 26, b: true, color: "008080", left: 567, hanging: 567, before: 160, after: 60 },
+  Inhopg2: { sz: 22, b: false, left: 1134, hanging: 567, before: 0, after: 40 },
+  Inhopg3: { sz: 20, b: false, left: 1985, hanging: 851, before: 0, after: 20 },
+};
+
+function withTocStyles(styles: string): string {
+  let out = styles;
+  for (const [id, t] of Object.entries(TOC_STYLES)) {
+    const n = id.slice(-1);
+    const style =
+      `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="toc ${n}"/><w:basedOn w:val="Standaard"/><w:next w:val="Standaard"/><w:uiPriority w:val="39"/><w:unhideWhenUsed/>` +
+      `<w:pPr><w:tabs><w:tab w:val="right" w:leader="dot" w:pos="${TEXT_WIDTH}"/></w:tabs><w:spacing w:before="${t.before}" w:after="${t.after}" w:line="240" w:lineRule="auto"/><w:ind w:left="${t.left}" w:right="567" w:hanging="${t.hanging}"/></w:pPr>` +
+      `<w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/>${t.b ? "<w:b/><w:bCs/>" : ""}${t.color ? `<w:color w:val="${t.color}"/>` : ""}<w:sz w:val="${t.sz}"/><w:szCs w:val="${t.sz}"/></w:rPr></w:style>`;
+    const re = new RegExp(`<w:style [^>]*w:styleId="${id}"[^>]*>[\\s\\S]*?</w:style>`);
+    out = re.test(out) ? out.replace(re, style) : out.replace("</w:styles>", `${style}</w:styles>`);
+  }
+  return out;
+}
+
 export async function buildDocx(input: BuildInput): Promise<Uint8Array> {
   const read = (p: string) => readFile(path.join(SKELETON, p));
   const readText = async (p: string) => (await read(p)).toString("utf8");
@@ -257,6 +373,7 @@ export async function buildDocx(input: BuildInput): Promise<Uint8Array> {
   body.push('<w:p><w:pPr><w:pageBreakBefore/><w:spacing w:after="0"/></w:pPr></w:p>');
   body.push(tocXml());
 
+  let abbrAt = -1;
   let icHeadingDone = false;
   let icCount = 0;
   for (const group of input.groups) {
@@ -267,8 +384,8 @@ export async function buildDocx(input: BuildInput): Promise<Uint8Array> {
           run("Abbreviations", { b: true, color: PETROL_DARK, sz: 36 }),
         ),
       );
-      const abbr = buildTable(input.data, { kind: "abbreviations" });
-      if (abbr) body.push(modelTable(doc, abbr, true));
+      abbrAt = body.length;
+      body.push(""); // wordt na de opbouw gevuld met de afkortingen die in het document voorkomen
       continue;
     }
     if (group.id.startsWith("ic:") || group.id.startsWith("ft:")) {
@@ -296,6 +413,16 @@ export async function buildDocx(input: BuildInput): Promise<Uint8Array> {
     body.push(para(BODY_PPR, run(`[Insert ${a.split(": ")[1].toLowerCase()}]`, { highlight: true })));
   }
 
+  if (abbrAt >= 0) {
+    const text = [...body.slice(abbrAt + 1), ...doc.footnotes]
+      .join("")
+      .match(/<w:t[^>]*>[^<]*/g)
+      ?.map((t) => t.replace(/^<w:t[^>]*>/, "").replace(/\u200b/g, ""))
+      .join(" ")
+      .replace(/&amp;/g, "&");
+    body[abbrAt] = modelTable(doc, abbreviationTable(input.data, text ?? ""), true);
+  }
+
   const open = await readText("word/document-open.xml");
   const sect = await readText("word/sectPr.xml");
   const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n${open}<w:body>${body.join("")}${sect}</w:body></w:document>`;
@@ -306,11 +433,11 @@ export async function buildDocx(input: BuildInput): Promise<Uint8Array> {
     '<w:abstractNum w:abstractNumId="900"><w:multiLevelType w:val="singleLevel"/><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr></w:lvl></w:abstractNum>';
   let numbering = await readText("word/numbering.xml");
   const firstNum = numbering.indexOf("<w:num ");
-  numbering = numbering.slice(0, firstNum) + orderedAbstract + numbering.slice(firstNum);
+  numbering = numbering.slice(0, firstNum) + orderedAbstract + HEADING_ABSTRACT + numbering.slice(firstNum);
   // Nieuwe w:num-elementen na de bestaande, maar vóór numIdMacAtCleanup (volgorde volgens het schema)
   const cleanup = numbering.indexOf("<w:numIdMacAtCleanup");
   const numsAt = cleanup >= 0 ? cleanup : numbering.indexOf("</w:numbering>");
-  numbering = numbering.slice(0, numsAt) + doc.nums.join("") + numbering.slice(numsAt);
+  numbering = numbering.slice(0, numsAt) + HEADING_NUM + doc.nums.join("") + numbering.slice(numsAt);
   const rels = (await readText("word/_rels/document.xml.rels")).replace(
     "</Relationships>",
     doc.rels.map((r) => `<Relationship Id="${r.id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="${r.target}"/>`).join("") + "</Relationships>",
@@ -340,7 +467,8 @@ export async function buildDocx(input: BuildInput): Promise<Uint8Array> {
   add("word/footnotes.xml", footnotes);
   add("word/numbering.xml", numbering);
   add("word/_rels/document.xml.rels", rels);
-  for (const p of ["word/styles.xml", "word/settings.xml", "word/webSettings.xml", "word/fontTable.xml", "word/theme/theme1.xml", "word/footer1.xml", "word/_rels/footer1.xml.rels", "word/endnotes.xml", "word/media/image1.png", "word/media/image2.png", "word/media/image40.png"]) {
+  add("word/styles.xml", withTocStyles(await readText("word/styles.xml")));
+  for (const p of ["word/settings.xml", "word/webSettings.xml", "word/fontTable.xml", "word/theme/theme1.xml", "word/footer1.xml", "word/_rels/footer1.xml.rels", "word/endnotes.xml", "word/media/image1.png", "word/media/image2.png", "word/media/image40.png"]) {
     add(p, await read(p));
   }
   for (const r of doc.rels) add(`word/${r.target}`, r.data);

@@ -1,6 +1,6 @@
 import "server-only";
 import type { createClient } from "@/lib/supabase/server";
-import { isEmptyDoc } from "@/lib/texts/richtext";
+import { isEmptyDoc, toPlain } from "@/lib/texts/richtext";
 import { loadDossierTexts } from "@/lib/texts/load";
 import { placeholderValues } from "@/lib/texts/sections";
 import { sectionState, type SectionState } from "@/lib/texts/state";
@@ -23,6 +23,7 @@ function issuesFor(s: SectionState): string[] {
   if (s.generated && s.status !== "beoordeeld") out.push("tekst uit tabblad General, nog te beoordelen");
   if (s.def.warning) out.push(s.def.warning);
   if (s.status === "overgenomen") out.push("overgenomen van vorig jaar, nog niet bekeken");
+  if (toPlain(s.doc).includes("(Company A)")) out.push("vervang \"(Company A)\" door de naam van de onafhankelijke partij");
   return out;
 }
 

@@ -73,7 +73,7 @@ This section provides information on {afkorting}. First, background information 
   T("std.ch3.entities_intro", "3 Local entity", "3.1 Local entities (inleiding)", `
 Below is an overview of all entities included and covered by this Local File.`),
   T("std.ch3.legal_intro", "3 Local entity", "3.3 Group legal structure", `
-For the legal structure we refer to the appendixes.`),
+The legal structure of the Group is shown below.`),
   T("std.ch3.workforce_intro", "3 Local entity", "3.4 Local workforce (inleiding)", `
 An overview of the local workforce is depicted in the table below:`),
   T("std.ch3.orgchart_intro", "3 Local entity", "3.5 Local organisation chart (inleiding)", `
@@ -96,6 +96,8 @@ In order to obtain the information needed to conduct the functional analysis, Bo
 The functional analysis seeks to identify the economically significant activities performed, assets used or contributed, and risks assumed by the parties to the transactions. The analysis focuses on what the parties actually do and the capabilities they provide.[^OECD (2022), Transfer Pricing Guidelines, Section 1.51.] A functional analysis aims to determine how the business activities are organised within a multinational group and to identify the value-added activities in the supply chain. This involves identifying the contribution of each group member in terms of functions performed, risks assumed and (intangible) assets utilised. The outcome of a functional analysis serves as a basis for characterising the contribution of each entity to the intercompany transactions, which is necessary to determine an appropriate transfer pricing method (as described in Section 6).`),
   T("std.ch4.functions_intro", "4 Functional analysis", "4.1 Functions (inleiding)", `
 This part of the functional analysis provides an overview of the major business processes.`),
+  T("std.ch4.assets_intro", "4 Functional analysis", "4.2 Assets employed (inleiding)", `
+This part of the functional analysis describes the important tangible and intangible assets including their ownership as well as the parties involved performing the Development, Enhancement, Maintenance, Protection and Exploitation of the asset.`),
   T("std.ch4.risks_intro", "4 Functional analysis", "4.3 Risks assumed (inleiding)", `
 A functional analysis is incomplete unless the material risks assumed by each party have been identified and considered, since the actual assumption of risks would influence the prices and other conditions of transactions between third-party enterprises. Usually, in the open market, the assumption of increased risk would also be compensated by an increase in the expected return, although the actual return may or may not increase depending on the degree to which the risks are actually realised. The level and assumption of risk, therefore, are economically relevant characteristics that can be significant in determining the outcome of a transfer pricing analysis.
 
@@ -197,6 +199,50 @@ Net margins are less affected by transactional differences than prices in the CU
 
 The TNMM is typically applied to only one of the related parties. The related party should be the entity for which reliable data on the most closely comparable transactions can be identified. This will often entail selecting the related party that is the least complex of the entities involved in the controlled transaction and that does not own valuable intangible property or unique assets.`),
 
+  T("std.ch5.us", "5 Transfer pricing methods", "5.7-5.16 U.S. transfer pricing methods (alleen bij land United States)", `
+### 5.7 Explanation of U.S. Transfer Pricing Methods
+
+This transfer pricing documentation report has been prepared in accordance with the requirements of Section 482 of the U.S. Internal Revenue Code ("IRC") and the related Treasury Regulations, specifically Treas. Reg. § 1.482-1 through § 1.482-9, and the penalty protection documentation rules outlined in Treas. Reg. § 1.6662-6(d). These regulations establish the standards for determining whether transactions between related parties are consistent with the arm's length principle.
+
+The report provides contemporaneous documentation and supports the transfer pricing positions taken with respect to its intercompany transactions. The analysis demonstrates that the pricing of these controlled transactions is consistent with the arm's length principle under U.S. tax law and reflects the application of the "best method rule" as prescribed under Treas. Reg. § 1.482-1(c). Although the Group prepares OECD-compliant documentation, this report constitutes a standalone U.S. local file tailored specifically to the requirements of the U.S. transfer pricing regime.
+
+### 5.8 Overview of U.S. Transfer Pricing Methods
+
+U.S. transfer pricing rules and the OECD Transfer Pricing Guidelines both follow the arm's length principle but differ in methodology and terminology. The U.S. Treasury Regulations prescribe specific methods for tangible property, intangible property, and services, and impose a requirement to use the method that provides the most reliable measure of an arm's length result under the facts and circumstances of the transaction (the "best method rule"; Treas. Reg. § 1.482-1(c)).
+
+U.S. regulations place particular emphasis on functional comparability, the quality of data and assumptions, and the necessity of contemporaneous documentation to establish reasonable cause and good faith for penalty protection under IRC § 6662(e) and Treas. Reg. § 1.6662-6(d).
+
+### 5.9 Best Method Rule – Treas. Reg. § 1.482-1(c)
+
+The best method rule mandates that the selected transfer pricing method must, given the facts and circumstances, provide the most reliable measure of an arm's length result. No method is inherently preferred over another. Reliability is assessed based on the degree of comparability between the controlled and uncontrolled transactions, the quality of data, and the sensitivity of the results to deficiencies in inputs. Where multiple methods yield inconsistent results, the method providing the most reliable outcome must be used. Secondary methods may be used to corroborate results.
+
+### 5.10 Comparable Uncontrolled Price (CUP) Method – Treas. Reg. § 1.482-3(b)
+
+The CUP method evaluates whether the price charged in a controlled transaction involving tangible property is arm's length by reference to the price charged in comparable uncontrolled transactions. CUP is the most direct method where highly reliable comparables exist. Reliable application requires a high degree of comparability in product characteristics, contractual terms, and economic conditions. Adjustments may be made for material differences. This method is most reliable when only minimal adjustments are required.
+
+### 5.11 Comparable Uncontrolled Transaction (CUT) Method – Treas. Reg. § 1.482-4(c)
+
+For transfers of intangible property, the U.S. uses the Comparable Uncontrolled Transaction (CUT) method, which is analogous to the CUP method but specific to intangibles. Under the CUT method, the arm's length price is determined by reference to royalty rates or other terms charged in comparable uncontrolled transactions involving similar intangible property under similar circumstances. Due to the unique nature of intangibles, comparability is often difficult to achieve, and adjustments may be necessary to account for differences in rights, duration, geographic scope, and market potential.
+
+### 5.12 Resale Price Method (RPM) – Treas. Reg. § 1.482-3(c)
+
+The RPM determines the arm's length price of a controlled sale by subtracting an appropriate gross profit margin from the resale price charged to unrelated parties. It is generally appropriate where the reseller performs limited value-added functions and does not own significant intangibles. Comparability factors include the nature of the functions performed, contractual terms, and the risks borne. The method's reliability depends on the availability of comparable resellers and the ability to make reliable adjustments.
+
+### 5.13 Cost Plus Method – Treas. Reg. § 1.482-3(d)
+
+The Cost Plus Method evaluates whether a controlled transfer of tangible property or services is arm's length by adding an appropriate gross profit markup to the production or service costs incurred by the controlled party. It is commonly applied in manufacturing and routine service arrangements. Key comparability factors include the functions performed, risks assumed, and assets employed. The method is more reliable when comparable markups can be identified and when cost structures are similarly defined.
+
+### 5.14 Comparable Profits Method (CPM) – Treas. Reg. § 1.482-5
+
+The CPM assesses the arm's length nature of a controlled transaction by comparing the operating profit of the tested party to that of independent companies performing similar functions and bearing similar risks. The method relies on Profit Level Indicators (PLIs), such as operating margin, return on assets, or return on total costs. The CPM is frequently used when direct transactional comparables are unavailable and is typically applied to the least complex party. The reliability of CPM depends on the quality and consistency of the comparables and the accuracy of the PLI used.
+
+### 5.15 Profit Split Method – Treas. Reg. § 1.482-6
+
+The Profit Split Method allocates the combined operating profit (or loss) derived from controlled transactions among the related parties based on the relative value of each party's contributions. This method is appropriate when both parties contribute unique intangibles or perform highly integrated functions. There are two principal approaches: the Comparable Profit Split (based on the profit allocations observed in comparable uncontrolled ventures) and the Residual Profit Split (which allocates routine returns first and then divides the residual profit based on relative contributions). The method requires a robust functional and value chain analysis.
+
+### 5.16 Documentation and Penalty Protection – Treas. Reg. § 1.6662-6(d)
+
+To secure protection against penalties under IRC § 6662(e), taxpayers must maintain contemporaneous documentation meeting the standards outlined in Treas. Reg. § 1.6662-6(d). The documentation must include, at minimum, the principal documents listed in Treas. Reg. § 1.6662-6(d)(2)(iii)(B), such as a description of the business, industry analysis, transaction details, functional and risk analysis, method selection and justification, comparables, and financial data. This report has been prepared to meet those standards.`, true),
   // ---------------------------------------------------------------- Hoofdstuk 6
   T("std.ch6.intro", "6 Controlled transactions", "6 Controlled transactions (inleiding)", `
 The first part of this section provides an overview of the controlled transactions and the transaction amounts in the year under review. The second part of this section provides a detailed analysis of all the controlled transactions. First, a description of every transaction is provided, including the context in which the transactions take place as well as a characterisation of the entities involved. Secondly, the most appropriate transfer pricing method for the category of transaction and the reasons for selecting that method are included. Thirdly, the economic analysis of the transaction is provided, which presents the results of comparable transactions and profit level results for independent companies operating in a similar manner as the group entities. Information on important assumptions made and an explanation of performing a multi-year analysis (if applicable) is also included. Finally, a conclusion on the arm's length character of the transactions is included.`),
@@ -217,6 +263,34 @@ From the functional analysis, it was identified that the tested party as display
 The table below includes considerations in relation to the various transfer pricing methods:`),
   T("std.ic.economic_intro", "6.3 Per intercompany-transactie", "Economische analyse (inleiding)", `
 To support the arm's length nature of an intercompany transaction an economic analysis can be performed. Below the economic analysis has been provided.`),
+  T("std.ic.comparability_internal_cup", "6.3 Per intercompany-transactie", "Comparability analysis (bij Internal CUP, in plaats van Economic Analysis)", `
+### Comparability Analysis
+
+The application of the CUP method requires an examination of the five comparability factors. Given the fact that all of the five comparability factors show relevant and material similarities, it has been observed that the transactions between (Company A) as the secondment service recipient and a third party payroll service provider can be considered a CUP for the secondment service transaction. Based on the amounts involved, number of services performed as well as available data, the transactions involving (Company A) have been analysed and were used to examine the five comparability factors. These transactions can be considered a reliable CUP, as an independent third party company has performed similar services under similar conditions.
+
+#### Characteristics of property or services
+
+Characteristics of the service that may be important to consider include the physical features of the service, its quality and reliability, the availability and volume of supply, etc.
+
+#### Functional analysis
+
+In determining whether controlled and uncontrolled transactions are comparable, one has to perform an analysis that seeks to identify and to compare the economically significant activities undertaken, the risks controlled and assets owned by independent and associated companies.
+
+#### Contractual terms
+
+The contractual terms of a transaction generally define explicitly or implicitly how the responsibilities, risks and benefits are divided between the parties. Where there are material differences between contractual terms and the conduct of the enterprises in their relations with one another, the functions they actually perform, the assets they actually use, and the risks they actually assume, considered in the context of the contractual terms, should ultimately determine the factual substance and accurately delineate the actual transaction.
+
+#### Economic conditions
+
+Economic circumstances that may be relevant to determining market comparability include the geographic location, the size of the markets, the extent of competition in the markets and the relative competitive positions of the buyers and sellers.
+
+#### Business strategy
+
+In determining the comparability for transfer pricing purposes, business strategies must also be examined. Business strategies would take into account many aspects of an enterprise, such as innovation, new product development, degree of diversification, risk aversion, assessment of political changes, input of existing and planned labor laws, duration of arrangements, and other factors bearing upon the daily conduct of business.
+
+#### Conclusion comparability analysis
+
+The comparability analysis shows that the intercompany transaction under review is comparable to the available independent uncontrolled transactions. As such the pricing applied for the uncontrolled transactions can also be applied for the intercompany transaction.`, true),
   T("std.ic.multiyear", "6.3 Per intercompany-transactie", "Multi-year analysis", `
 An arm's length result usually requires examination of a number of years of data, so that the effect of differences in business or product life cycles and random market fluctuations on single period enterprise profits are taken into consideration, providing a more accurate representation of the long-run rate of return of the taxpayer and comparable companies and ensuring an appropriate level of comparability. Furthermore, a multi-year analysis was performed to identify a larger pool of observations from which a set of companies would be selected as potentially comparable to the tested party.`),
   T("rule.ic.adjustments.no", "6.3 Per intercompany-transactie", "Vergelijkbaarheidsaanpassingen: niet toegepast", `
@@ -230,6 +304,8 @@ In light of the above, for the intercompany transaction under review, comparabil
 
   T("rule.ic.conclusion.benchmark", "6.3 Per intercompany-transactie", "Conclusie: met benchmark", `
 With respect to the {transactie}, the applied transfer pricing policy ({beleid}) is supported by the economic analysis. As the transfer pricing policy falls within the interquartile range of the benchmark study, the transaction is considered to be at arm's length.`, true),
+  T("rule.ic.conclusion.internal_cup", "6.3 Per intercompany-transactie", "Conclusie: interne CUP", `
+With respect to the {transactie}, the applied transfer pricing policy ({beleid}) is in line with the conditions agreed in the comparable uncontrolled transactions, as demonstrated by the comparability analysis. Therefore, the transaction is considered to be at arm's length.`, true),
   T("rule.ic.conclusion.no_benchmark", "6.3 Per intercompany-transactie", "Conclusie: zonder benchmark", `
 With respect to the {transactie}, the applied transfer pricing policy ({beleid}) is supported by the comparability analysis and is in line with industry-standard and market-common practices. Therefore, the transfer pricing policy can be considered to be at arm's length.`, true),
 

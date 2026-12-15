@@ -121,28 +121,34 @@ function icSections(data: ClientData, t: IcTransaction): SectionDef[] {
     }));
   }
 
-  const bench = data.benchmarks.find((b) => b.transactionNumber === t.number && yes(b.performed));
-  out.push(S("std.ic.economic_intro", { key: `${p}.economic_intro`, title: "Economic Analysis", ...v }));
-  out.push(H(`${p}.economic`, "Economic Analysis (toelichting)", "Licht de benchmark toe: de activiteiten van de tested party, de zoekstrategie en de gebruikte winstindicator (bijvoorbeeld Mark-up = Operating profit / (Personnel costs + Operating costs)). De benchmarktabel komt automatisch uit de sheet; zonder benchmark staat daar de standaardtekst over marktconforme praktijk.", {
-    ...v,
-    tables: [{ kind: "ic_benchmark", ic }],
-    warning: yes(t.hasBenchmark) && !bench ? "In de sheet staat dat er een benchmark is, maar in het tabblad met benchmarks is die niet als uitgevoerd ingevuld." : undefined,
-  }));
-  if (bench) {
-    out.push(S("std.ic.multiyear", { key: `${p}.multiyear`, title: "Multi-year analysis", ...v }));
-    const adj = yes(bench.comparabilityAdjustments) ? "yes" : "no";
-    out.push({
-      key: `${p}.adjustments`,
-      title: `Comparability Adjustments (${adj === "yes" ? "wel" : "niet"} toegepast volgens de sheet)`,
-      kind: "R",
-      templateKey: `rule.ic.adjustments.${adj}`,
-      basis: adj,
-      values,
-    });
+  const internalCup = set === "internal_cup";
+  // Bij een interne CUP vervangt de vergelijkbaarheidsanalyse de economische analyse (Rob, 15 dec).
+  const bench = internalCup ? undefined : data.benchmarks.find((b) => b.transactionNumber === t.number && yes(b.performed));
+  if (internalCup) {
+    out.push(S("std.ic.comparability_internal_cup", { key: `${p}.comparability`, title: "Comparability Analysis", ...v }));
+  } else {
+    out.push(S("std.ic.economic_intro", { key: `${p}.economic_intro`, title: "Economic Analysis", ...v }));
+    out.push(H(`${p}.economic`, "Economic Analysis (toelichting)", "Licht de benchmark toe: de activiteiten van de tested party, de zoekstrategie en de gebruikte winstindicator (bijvoorbeeld Mark-up = Operating profit / (Personnel costs + Operating costs)). De benchmarktabel komt automatisch uit de sheet; zonder benchmark staat daar de standaardtekst over marktconforme praktijk.", {
+      ...v,
+      tables: [{ kind: "ic_benchmark", ic }],
+      warning: yes(t.hasBenchmark) && !bench ? "In de sheet staat dat er een benchmark is, maar in het tabblad met benchmarks is die niet als uitgevoerd ingevuld." : undefined,
+    }));
+    if (bench) {
+      out.push(S("std.ic.multiyear", { key: `${p}.multiyear`, title: "Multi-year analysis", ...v }));
+      const adj = yes(bench.comparabilityAdjustments) ? "yes" : "no";
+      out.push({
+        key: `${p}.adjustments`,
+        title: `Comparability Adjustments (${adj === "yes" ? "wel" : "niet"} toegepast volgens de sheet)`,
+        kind: "R",
+        templateKey: `rule.ic.adjustments.${adj}`,
+        basis: adj,
+        values,
+      });
+    }
   }
   out.push(H(`${p}.corroborative`, "Corroborative analysis", "Optioneel: een aanvullende onderbouwing (bijvoorbeeld een vergelijking met brancheonderzoek). Blijft in Word weg als je niets invult.", { ...v, optional: true }));
   // Conclusie: tekstvoorstel dat de transactie zakelijk is, afhankelijk van de benchmark.
-  const basis = bench ? "benchmark" : "no_benchmark";
+  const basis = internalCup ? "internal_cup" : bench ? "benchmark" : "no_benchmark";
   let warning: string | undefined;
   const pct = policyPercent(t.tpPolicy);
   if (bench && pct !== null && bench.lowerQuartile !== null && bench.upperQuartile !== null && (pct < bench.lowerQuartile - 1e-9 || pct > bench.upperQuartile + 1e-9)) {
@@ -181,6 +187,11 @@ function ftSections(t: FinancialTransaction): SectionDef[] {
  * Indeling volgens het Word-sjabloon van Borgen: per hoofdstuk de vaste tekst,
  * met de tabellen uit de client data sheet op dezelfde plek als in het sjabloon.
  */
+/** De Amerikaanse paragrafen 5.7-5.16 komen alleen in het rapport als het land United States is. */
+export function isUnitedStates(country: string | null | undefined): boolean {
+  return !!country && /^(united states( of america)?|usa?|u\.s\.a?\.?|verenigde staten)$/i.test(country.trim());
+}
+
 export function buildSections(data: ClientData | null): SectionGroup[] {
   const groups: SectionGroup[] = [
     { id: "front", title: "Abbreviations", sections: [{ key: "a.abbreviations", title: "Abbreviations", kind: "A", tables: [{ kind: "abbreviations" }] }] },
@@ -222,6 +233,7 @@ export function buildSections(data: ClientData | null): SectionGroup[] {
         S("std.ch4.intro"),
         S("std.ch4.functions_intro"),
         H("h.ch4.functions", "4.1 Functions", "Beschrijf per bedrijfsproces (bijvoorbeeld inkoop, productie, R&D, marketing, verkoop, management, financiering) welke entiteit welke functies uitvoert. Gebruik subkoppen per proces."),
+        S("std.ch4.assets_intro"),
         H("h.ch4.assets_tangible", "4.2.1 Tangible Assets", "Beschrijf de materiële activa die elke entiteit gebruikt of bezit."),
         H("h.ch4.assets_intangible", "4.2.2 Intangible Assets", "Beschrijf de immateriële activa (merken, knowhow, klantrelaties) en wie die bezit."),
         S("std.ch4.risks_intro"),
@@ -229,7 +241,7 @@ export function buildSections(data: ClientData | null): SectionGroup[] {
         H("h.ch4.conclusion", "4.4 Conclusion", "Concludeer de karakterisering per entiteit op basis van functies, activa en risico's."),
       ],
     },
-    { id: "ch5", title: "5 Transfer Pricing Methods", sections: [S("std.ch5.methods")] },
+    { id: "ch5", title: "5 Transfer Pricing Methods", sections: [S("std.ch5.methods"), ...(isUnitedStates(data?.country) ? [S("std.ch5.us")] : [])] },
     {
       id: "ch6",
       title: "6 Controlled Transactions",

@@ -238,6 +238,8 @@ function parseIntro(ws: Worksheet, ctx: Ctx) {
   const financialYear = asInt(labelValue(/^financial year/));
   if (!groupName) ctx.add("warning", sheet, "Naam MNE-groep niet ingevuld.");
   if (!financialYear) ctx.add("warning", sheet, "Boekjaar niet (als jaartal) ingevuld.");
+  // Land van de local file (nieuwe cel in de sheet; ontbreekt in oudere versies)
+  const country = asText(labelValue(/^country\b/));
 
   // Juridische entiteiten
   const entities: ClientData["entities"] = [];
@@ -307,7 +309,7 @@ function parseIntro(ws: Worksheet, ctx: Ctx) {
     }
   } else ctx.add("warning", sheet, "Tabel met personeel (FTE) niet gevonden.");
 
-  return { groupName, financialYear, coveredGroup, entities, activities, competitors, headcount, headcountTotal };
+  return { groupName, financialYear, country, coveredGroup, entities, activities, competitors, headcount, headcountTotal };
 }
 
 // ---------------------------------------------------------------------------

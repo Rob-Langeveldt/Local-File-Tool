@@ -32,24 +32,46 @@ export const para = (pPr: string, runs: string) => `<w:p><w:pPr>${pPr}</w:pPr>${
 
 export const BODY_PPR = '<w:spacing w:before="0" w:after="220" w:line="240" w:lineRule="auto"/><w:jc w:val="both"/>';
 
-/** Kopniveaus zoals in het sjabloon. level 1-3 genummerd via de lijst van het sjabloon (numId 29). */
+/** Opmaak per kopniveau; ook gebruikt voor het nummer, zodat dat gelijk is aan de koptekst. */
+export const HEADING_RUN: Record<1 | 2 | 3, RunOpts> = {
+  1: { b: true, color: PETROL, sz: 46 },
+  2: { b: true, color: PETROL, sz: 36 },
+  3: { b: true, color: PETROL_DARK, sz: 24 },
+};
+
+/** Eigen lijst voor de kopnummering (zelfde opbouw als het sjabloon, maar het nummer in de opmaak van de kop). */
+export const HEADING_NUM_ID = 901;
+export const HEADING_ABSTRACT =
+  `<w:abstractNum w:abstractNumId="${HEADING_NUM_ID}"><w:multiLevelType w:val="multilevel"/>` +
+  ([1, 2, 3] as const)
+    .map((l) => {
+      const ind = l === 3 ? 1080 : 720;
+      const text = ["%1.", "%1.%2.", "%1.%2.%3."][l - 1];
+      return `<w:lvl w:ilvl="${l - 1}"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="${text}"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="${ind}" w:hanging="${ind}"/></w:pPr>${rPr(HEADING_RUN[l]).replace('<w:lang w:val="en-GB"/>', "")}</w:lvl>`;
+    })
+    .join("") +
+  "</w:abstractNum>";
+export const HEADING_NUM = `<w:num w:numId="${HEADING_NUM_ID}"><w:abstractNumId w:val="${HEADING_NUM_ID}"/></w:num>`;
+
+/** Kopniveaus zoals in het sjabloon, genummerd via de eigen kopnummering. */
 export function heading(level: 1 | 2 | 3, text: string, numbered = true, extra: RunOpts = {}): string {
-  const num = numbered ? `<w:numPr><w:ilvl w:val="${level - 1}"/><w:numId w:val="29"/></w:numPr>` : "";
+  const num = numbered ? `<w:numPr><w:ilvl w:val="${level - 1}"/><w:numId w:val="${HEADING_NUM_ID}"/></w:numPr>` : "";
+  const mark = rPr({ ...HEADING_RUN[level], ...extra });
   if (level === 1) {
     return para(
-      `<w:pStyle w:val="Lijstalinea"/><w:keepNext/><w:pageBreakBefore/>${num}<w:spacing w:after="500" w:line="240" w:lineRule="auto"/>${numbered ? "" : '<w:ind w:left="0" w:firstLine="0"/>'}<w:outlineLvl w:val="0"/>`,
-      run(text, { b: true, color: PETROL, sz: 46, ...extra }),
+      `<w:pStyle w:val="Lijstalinea"/><w:keepNext/><w:pageBreakBefore/>${num}<w:spacing w:after="500" w:line="240" w:lineRule="auto"/>${numbered ? "" : '<w:ind w:left="0" w:firstLine="0"/>'}<w:outlineLvl w:val="0"/>${mark}`,
+      run(text, { ...HEADING_RUN[1], ...extra }),
     );
   }
   if (level === 2) {
     return para(
-      `<w:pStyle w:val="Lijstalinea"/><w:keepNext/>${num}<w:tabs><w:tab w:val="left" w:pos="851"/></w:tabs><w:spacing w:before="280" w:after="140" w:line="240" w:lineRule="auto"/><w:outlineLvl w:val="1"/>`,
-      run(text, { b: true, color: PETROL, sz: 36, ...extra }),
+      `<w:pStyle w:val="Lijstalinea"/><w:keepNext/>${num}<w:tabs><w:tab w:val="left" w:pos="851"/></w:tabs><w:spacing w:before="280" w:after="140" w:line="240" w:lineRule="auto"/><w:outlineLvl w:val="1"/>${mark}`,
+      run(text, { ...HEADING_RUN[2], ...extra }),
     );
   }
   return para(
-    `<w:pStyle w:val="Lijstalinea"/><w:keepNext/>${num}<w:spacing w:before="240" w:after="120" w:line="240" w:lineRule="auto"/><w:outlineLvl w:val="2"/>`,
-    run(text, { b: true, color: PETROL_DARK, sz: 24, ...extra }),
+    `<w:pStyle w:val="Lijstalinea"/><w:keepNext/>${num}<w:spacing w:before="240" w:after="120" w:line="240" w:lineRule="auto"/><w:outlineLvl w:val="2"/>${mark}`,
+    run(text, { ...HEADING_RUN[3], ...extra }),
   );
 }
 

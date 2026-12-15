@@ -97,6 +97,8 @@ export const clientDataSchema = z.object({
   schemaVersion: z.literal(SCHEMA_VERSION),
   groupName: text,
   financialYear: z.number().int().nullable(),
+  /** Land van de local file; ontbreekt bij sheets van vóór de landcel. */
+  country: text.optional(),
   coveredGroup: z.object({ name: text, abbreviation: text }),
   entities: z.array(entitySchema),
   activities: z.array(activitySchema),
