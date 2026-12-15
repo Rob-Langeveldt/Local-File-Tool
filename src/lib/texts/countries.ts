@@ -4,7 +4,7 @@
  * regeltekst (rule.legal_basis.<code>) zodra die is aangeleverd en beoordeeld;
  * anders de algemene OECD-tekst met een waarschuwing.
  */
-export type Country = { code: string; name: string; region: "EU" | "Americas" | "Asia-Pacific" | "Other" };
+export type Country = { code: string; name: string; region: "EU" | "Europe" | "Americas" | "Asia-Pacific" | "Other" };
 
 const C = (code: string, name: string, region: Country["region"]): Country => ({ code, name, region });
 
@@ -17,6 +17,8 @@ export const COUNTRIES: Country[] = [
   C("lt", "Lithuania", "EU"), C("lu", "Luxembourg", "EU"), C("mt", "Malta", "EU"), C("nl", "Netherlands", "EU"),
   C("pl", "Poland", "EU"), C("pt", "Portugal", "EU"), C("ro", "Romania", "EU"), C("sk", "Slovakia", "EU"),
   C("si", "Slovenia", "EU"), C("es", "Spain", "EU"), C("se", "Sweden", "EU"),
+  // Overig Europa (Rob, 15 dec)
+  C("gb", "United Kingdom", "Europe"), C("ch", "Switzerland", "Europe"), C("no", "Norway", "Europe"),
   // Noord- en Midden-Amerika
   C("us", "United States", "Americas"), C("ca", "Canada", "Americas"), C("mx", "Mexico", "Americas"),
   C("bz", "Belize", "Americas"), C("cr", "Costa Rica", "Americas"), C("sv", "El Salvador", "Americas"),
@@ -32,7 +34,7 @@ export const COUNTRIES: Country[] = [
 const ALIASES: Record<string, string> = {
   "united states of america": "us", usa: "us", us: "us", "u.s.": "us", "u.s.a.": "us", "verenigde staten": "us",
   "the netherlands": "nl", nederland: "nl", holland: "nl",
-  czechia: "cz", "korea": "kr", "republic of korea": "kr", "korea, republic of": "kr",
+  czechia: "cz", uk: "gb", "great britain": "gb", "verenigd koninkrijk": "gb", "england": "gb", zwitserland: "ch", noorwegen: "no", "korea": "kr", "republic of korea": "kr", "korea, republic of": "kr",
   turkiye: "tr", "türkiye": "tr", "hong kong sar": "hk", "people's republic of china": "cn", prc: "cn",
 };
 

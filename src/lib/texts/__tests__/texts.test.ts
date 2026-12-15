@@ -130,10 +130,19 @@ describe("sectie-indeling", () => {
     expect(lb(undefined).templateKey).toBe("rule.legal_basis.nl");
     expect(lb(undefined).warning).toBeUndefined();
     expect(lb("United States").templateKey).toBe("rule.legal_basis.us");
-    expect(lb("Germany").templateKey).toBe("rule.legal_basis.other");
-    expect(lb("Germany").warning).toMatch(/Germany/);
+    expect(lb("Germany").templateKey).toBe("rule.legal_basis.de");
+    expect(lb("Poland").templateKey).toBe("rule.legal_basis.other");
+    expect(lb("Poland").warning).toMatch(/Poland/);
+    expect(lb("UK").templateKey).toBe("rule.legal_basis.other");
     expect(lb(null).warning).toMatch(/niet ingevuld/);
     expect(placeholderValues({ ...data, country: "Germany" }, 2025).land).toBe("Germany");
+  });
+  it("landteksten: voetnoten intact en invulvelden bekend", () => {
+    for (const t of TEMPLATES.filter((x) => x.key.startsWith("rule.legal_basis."))) {
+      const d = fromMarkup(t.markup);
+      expect(toPlain(d), t.key).not.toMatch(/\[\^|\]\./);
+      expect(toPlain(d), t.key).toMatch(/^This document contains the Local File for \{afkorting\}/);
+    }
   });
   it("nummert financiële transacties door na de intercompany-transacties", () => {
     expect(groups.find((g) => g.id.startsWith("ft:"))?.title).toMatch(/^6\.3\.8 Financial Transaction A1/);
