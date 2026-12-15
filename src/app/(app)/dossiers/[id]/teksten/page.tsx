@@ -46,7 +46,7 @@ export default async function TextsPage({ params, searchParams }: PageProps<"/do
   const tablesFor = (d: SectionDef): TableItem[] =>
     (d.tables ?? []).flatMap((ref): TableItem[] => {
       if (ref.kind === "legal_chart") return [{ figure: "Juridische structuur: afbeelding uit tabblad Charts van de client data sheet" }];
-      if (ref.kind === "org_chart") return [{ figure: "Organogram: afbeelding uit tabblad Charts van de client data sheet", caption: "Figure 3: local organisational chart" }];
+      if (ref.kind === "org_chart") return [{ figure: "Organogram: afbeelding uit tabblad Charts van de client data sheet" }];
       const t = texts.data ? buildTable(texts.data, ref) : null;
       return t ? [{ table: t }] : [];
     });

@@ -271,12 +271,9 @@ function sectionTables(doc: Doc, input: BuildInput, def: SectionDef): string {
       if (ref.kind === "legal_chart" || ref.kind === "org_chart") {
         const kind = ref.kind === "legal_chart" ? "legal" : "organisational";
         const imgs = input.charts.filter((c) => c.kind === kind);
-        const caption = kind === "organisational" ? "Figure 3: local organisational chart" : undefined;
         if (!imgs.length) return placeholder(kind === "legal" ? "legal structure chart (tab Charts of the client data sheet)" : "local organisation chart (tab Charts of the client data sheet)");
-        return (
-          imgs.map((img) => para('<w:spacing w:after="120"/><w:jc w:val="center"/>', doc.image(img))).join("") +
-          (caption ? para('<w:pStyle w:val="Bijschrift"/><w:spacing w:after="220"/>', run(caption, { i: true, sz: 18 })) : "")
-        );
+        // Geen bijschriften bij figuren (Rob, 15 dec)
+        return imgs.map((img) => para('<w:spacing w:after="220"/><w:jc w:val="center"/>', doc.image(img))).join("");
       }
       const m = buildTable(input.data, ref);
       return m ? modelTable(doc, m) : "";
