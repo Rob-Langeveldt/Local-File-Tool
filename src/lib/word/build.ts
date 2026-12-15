@@ -320,16 +320,58 @@ function sectionXml(doc: Doc, input: BuildInput, group: SectionGroup, def: Secti
   return headingsXml(def, fill) + (def.tablesFirst ? tables + text : text + tables);
 }
 
-function tocXml(): string {
-  const title = para(
-    '<w:keepNext/><w:spacing w:after="500" w:line="240" w:lineRule="auto"/>',
-    run("Table of Contents", { b: true, color: "008080", sz: 46 }),
-  );
-  const field =
-    `<w:p><w:pPr><w:pStyle w:val="Inhopg1"/></w:pPr><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> TOC \\o "1-3" \\h \\z \\u </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>` +
-    `<w:r>${rPr({ i: true, color: "808080" })}<w:t xml:space="preserve">The table of contents is generated when the document is opened in Word (choose &quot;Yes&quot; when Word asks to update fields, or right-click here and choose Update Field).</w:t></w:r>` +
-    `<w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>`;
-  return title + field;
+const TOC_TITLE = () =>
+  para('<w:keepNext/><w:spacing w:after="500" w:line="240" w:lineRule="auto"/>', run("Table of Contents", { b: true, color: "008080", sz: 46 }));
+
+/**
+ * Inhoudsopgave, vooraf gevuld met alle koppen (nummer, tekst, verwijzing). Word
+ * werkt de paginanummers bij het openen bij (updateFields). Omdat de inhoudsopgave
+ * al zijn definitieve lengte heeft, verschuift de rest van het document daarbij
+ * niet meer en kloppen de nummers in één keer. Een lege inhoudsopgave groeide eerst
+ * van één regel naar enkele pagina's, waardoor alle nummers daarna één of meer
+ * pagina's te laag waren.
+ */
+export function tocWithEntries(body: string[], from: number): string {
+  const counters = [0, 0, 0];
+  const entries: string[] = [];
+  let id = 9000;
+  const paraRe = /<w:p(?=[\s>])[^>]*>[\s\S]*?<\/w:p>/g;
+  for (let i = from; i < body.length; i++) {
+    body[i] = body[i].replace(paraRe, (p) => {
+      const lvl = /<w:outlineLvl w:val="([0-2])"\/>/.exec(p);
+      if (!lvl || p.includes("<w:tbl")) return p;
+      const level = Number(lvl[1]);
+      const text = [...p.matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g)].map((m) => m[1]).join("").trim();
+      if (!text) return p;
+      let num = "";
+      const n = /<w:ilvl w:val="(\d)"\/><w:numId w:val="901"\/>/.exec(p);
+      if (n) {
+        const l = Number(n[1]);
+        counters[l]++;
+        for (let k = l + 1; k < 3; k++) counters[k] = 0;
+        num = counters.slice(0, l + 1).join(".") + ".";
+      }
+      const name = `_TocLF${++id}`;
+      const style = `Inhopg${level + 1}`;
+      const tabs = `<w:tabs><w:tab w:val="left" w:pos="${TOC_STYLES[style].left}"/><w:tab w:val="right" w:leader="dot" w:pos="${TEXT_WIDTH}"/></w:tabs>`;
+      entries.push(
+        `<w:p><w:pPr><w:pStyle w:val="${style}"/>${tabs}<w:rPr><w:noProof/></w:rPr></w:pPr>${entries.length === 0 ? "%%TOC_BEGIN%%" : ""}` +
+          `<w:hyperlink w:anchor="${name}" w:history="1">` +
+          (num ? `<w:r><w:rPr><w:noProof/></w:rPr><w:t>${num}</w:t></w:r><w:r><w:rPr><w:noProof/></w:rPr><w:tab/></w:r>` : "") +
+          `<w:r><w:rPr><w:noProof/></w:rPr><w:t xml:space="preserve">${text}</w:t></w:r><w:r><w:rPr><w:noProof/><w:webHidden/></w:rPr><w:tab/></w:r>` +
+          `<w:r><w:rPr><w:noProof/><w:webHidden/></w:rPr><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:rPr><w:noProof/><w:webHidden/></w:rPr><w:instrText xml:space="preserve"> PAGEREF ${name} \\h </w:instrText></w:r>` +
+          `<w:r><w:rPr><w:noProof/><w:webHidden/></w:rPr><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:rPr><w:noProof/><w:webHidden/></w:rPr><w:t>-</w:t></w:r><w:r><w:rPr><w:noProof/><w:webHidden/></w:rPr><w:fldChar w:fldCharType="end"/></w:r>` +
+          `</w:hyperlink></w:p>`,
+      );
+      return p.replace(/(<\/w:pPr>)/, `$1<w:bookmarkStart w:id="${id}" w:name="${name}"/>`).replace(/<\/w:p>$/, `<w:bookmarkEnd w:id="${id}"/></w:p>`);
+    });
+  }
+  const begin =
+    '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> TOC \\o "1-3" \\h \\z \\u </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>';
+  const end = '<w:p><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>';
+  if (!entries.length) return TOC_TITLE() + `<w:p>${begin}<w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>`;
+  entries[0] = entries[0].replace("%%TOC_BEGIN%%", begin);
+  return TOC_TITLE() + entries.join("") + end;
 }
 
 /**
@@ -369,7 +411,8 @@ export async function buildDocx(input: BuildInput): Promise<Uint8Array> {
   const body: string[] = [cover];
   // Inhoudsopgave op een eigen pagina; de kop zelf krijgt geen nummer
   body.push('<w:p><w:pPr><w:pageBreakBefore/><w:spacing w:after="0"/></w:pPr></w:p>');
-  body.push(tocXml());
+  const tocAt = body.length;
+  body.push(""); // inhoudsopgave, gevuld zodra alle koppen bekend zijn
 
   let abbrAt = -1;
   let icHeadingDone = false;
@@ -423,6 +466,7 @@ export async function buildDocx(input: BuildInput): Promise<Uint8Array> {
 
   const open = await readText("word/document-open.xml");
   const sect = await readText("word/sectPr.xml");
+  body[tocAt] = tocWithEntries(body, tocAt + 1);
   const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n${open}<w:body>${body.join("")}${sect}</w:body></w:document>`;
 
   // Voetnoten, nummering en relaties aanvullen
