@@ -198,6 +198,30 @@ function ftSections(t: FinancialTransaction): SectionDef[] {
  * met de tabellen uit de client data sheet op dezelfde plek als in het sjabloon.
  */
 /**
+ * Landen waar de local-file-plicht afhangt van een drempel of vrijstelling. Rob (15 dec):
+ * geen aparte tekstvariant voor kleine entiteiten, wel een waarschuwing per dossier.
+ * Bedragen uit de bronnen in het beoordelingsdocument; per boekjaar te controleren.
+ */
+export const LOCAL_FILE_THRESHOLDS: Record<string, string> = {
+  at: "Oostenrijk: de VPDG-plicht (Master File en Local File) geldt alleen bij een omzet van meer dan EUR 50 mln in elk van de twee voorgaande jaren. Daaronder geldt alleen de algemene documentatieplicht op grond van de BAO.",
+  mt: "Malta: de Transfer Pricing Rules gelden alleen boven EUR 6 mln (inkomsten) of EUR 20 mln (kapitaal) aan grensoverschrijdende transacties in het voorgaande jaar, en tot 2027 alleen voor afspraken die vanaf 1 januari 2024 zijn aangegaan of wezenlijk gewijzigd.",
+  ie: "Ierland: de Local File is alleen verplicht bij een geconsolideerde groepsomzet van ten minste EUR 50 mln (Master File: EUR 250 mln).",
+  ee: "Estland: de aanvullende documentatie (art. 18 Regulation 53) geldt bij 250 of meer werknemers, een omzet van EUR 50 mln of meer of een balanstotaal van EUR 43 mln of meer, telkens inclusief gelieerde partijen, en altijd voor financiële instellingen en transacties met niet-coöperatieve jurisdicties.",
+  gb: "Verenigd Koninkrijk: de Master File- en Local File-plicht geldt alleen voor leden van een groep die onder Country-by-Country Reporting valt (boekjaren vanaf 1 april 2023). Daaronder geldt alleen de algemene administratieplicht.",
+  dk: "Denemarken: kleinere ondernemingen (minder dan 250 werknemers en balanstotaal onder DKK 195 mln of omzet onder DKK 391 mln, op groepsniveau) hebben een beperkte documentatieplicht; vanaf 2025 geldt een vrijstelling onder DKK 5 mln grensoverschrijdende gecontroleerde transacties.",
+  fi: "Finland: mkb-ondernemingen (minder dan 250 werknemers en omzet max. EUR 50 mln of balans max. EUR 43 mln, op groepsniveau) zijn vrijgesteld; bij max. EUR 500.000 per gelieerde partij geldt vereenvoudigde documentatie (geen vrijstelling).",
+  se: "Zweden: vrijgesteld bij minder dan 250 werknemers en een omzet van max. SEK 450 mln of een balanstotaal van max. SEK 400 mln, op groepsniveau (39 kap. 16 a § SFL); transacties onder SEK 5 mln per gelieerde partij hoeven niet in de Local File (behalve immateriële activa).",
+  no: "Noorwegen: vrijstelling als de onderneming met gelieerde partijen minder dan 250 werknemers heeft en een omzet onder NOK 400 mln of een balanstotaal onder NOK 350 mln.",
+  pl: "Polen: de Local File geldt per soort transactie boven PLN 10 mln (goederen, financieel) of PLN 2 mln (diensten, overig); lagere drempels bij transacties met belastingparadijzen.",
+  pt: "Portugal: vrijstelling als de netto-omzet en overige opbrengsten samen onder EUR 10 mln blijven.",
+  lt: "Litouwen: de Local File geldt bij een omzet boven EUR 3 mln (financiële instellingen altijd); vrijstelling onder EUR 90.000 aan gecontroleerde transacties.",
+  cy: "Cyprus: de Local File geldt per categorie transacties boven een drempel; de drempels zijn in 2024 en bij de belastinghervorming 2026 gewijzigd. Controleer de bedragen voor het boekjaar.",
+  hu: "Hongarije: transacties onder HUF 50 mln per jaar zijn vrijgesteld van documentatie. Controleer de versie van het decreet die voor het boekjaar geldt.",
+  ro: "Roemenië: het dossier geldt per soort transactie boven drempels die afhangen van de grootte van de belastingplichtige. Voor transacties vanaf 1 januari 2026 geldt ANAF-order 828/2026 (nieuwe drempels; grote belastingplichtigen dienen het dossier actief in via SPV).",
+  bg: "Bulgarije: de Local File geldt per soort transactie boven een drempel en alleen voor grotere ondernemingen (twee van drie criteria: activa, omzet, werknemers). Bulgarije heeft sinds 2026 de euro; controleer de bedragen.",
+};
+
+/**
  * Laatste alinea van 1.2: de wettelijke grondslag in het land van de local file.
  * Zonder landcel (oudere sheets) geldt Nederland; voor een land zonder eigen
  * tekst de algemene OECD-tekst met een waarschuwing.
@@ -210,7 +234,9 @@ function legalBasis(data: ClientData | null): SectionDef {
       ? "Het land is niet ingevuld in de client data sheet; de algemene OECD-tekst wordt gebruikt."
       : own === "other"
         ? `Voor ${countryName(code)} is nog geen landspecifieke wettekst; de algemene OECD-tekst wordt gebruikt. Vul de lokale wet- en regelgeving aan.`
-        : undefined;
+        : code && LOCAL_FILE_THRESHOLDS[code]
+          ? `${LOCAL_FILE_THRESHOLDS[code]} Beoordeel per dossier of de tekst in 1.2 ("aim to meet") past.`
+          : undefined;
   return { key: "r.ch1.legal_basis", title: "1.2 Wettelijke grondslag (afhankelijk van het land)", kind: "R", templateKey: `rule.legal_basis.${own}`, basis: own, warning };
 }
 

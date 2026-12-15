@@ -136,6 +136,9 @@ describe("sectie-indeling", () => {
     expect(lb("Japan").warning).toMatch(/Japan/);
     expect(lb("UK").templateKey).toBe("rule.legal_basis.gb");
     expect(lb(null).warning).toMatch(/niet ingevuld/);
+    expect(lb("Austria").warning).toMatch(/EUR 50 mln/);
+    expect(lb("United Kingdom").warning).toMatch(/Country-by-Country/);
+    expect(lb("Germany").warning).toBeUndefined();
     expect(placeholderValues({ ...data, country: "Germany" }, 2025).land).toBe("Germany");
   });
   it("landteksten: voetnoten intact en invulvelden bekend", () => {
