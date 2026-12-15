@@ -219,6 +219,15 @@ export const LOCAL_FILE_THRESHOLDS: Record<string, string> = {
   hu: "Hongarije: transacties onder HUF 50 mln per jaar zijn vrijgesteld van documentatie. Controleer de versie van het decreet die voor het boekjaar geldt.",
   ro: "Roemenië: het dossier geldt per soort transactie boven drempels die afhangen van de grootte van de belastingplichtige. Voor transacties vanaf 1 januari 2026 geldt ANAF-order 828/2026 (nieuwe drempels; grote belastingplichtigen dienen het dossier actief in via SPV).",
   bg: "Bulgarije: de Local File geldt per soort transactie boven een drempel en alleen voor grotere ondernemingen (twee van drie criteria: activa, omzet, werknemers). Bulgarije heeft sinds 2026 de euro; controleer de bedragen.",
+  jp: "Japan: de contemporaine Local File is niet verplicht als de transacties met één gelieerde partij in het voorgaande jaar onder JPY 5 mrd (immateriële activa: JPY 300 mln) bleven. Op verzoek moet de onderbouwing dan nog steeds worden overgelegd.",
+  kr: "Zuid-Korea: Master File en Local File zijn verplicht bij een omzet van KRW 100 mrd of meer en grensoverschrijdende gelieerde transacties van KRW 50 mrd of meer; indienen binnen 12 maanden na het boekjaar.",
+  in: "India: documentatie is niet verplicht als de internationale transacties samen niet meer dan INR 1 crore bedragen (Rule 10D(2)). Vanaf belastingjaar 2026-27 geldt de Income-tax Act 2025 met nieuwe artikel- en regelnummers; controleer welke wet voor het boekjaar geldt.",
+  sg: "Singapore: documentatie is verplicht bij een bruto-omzet van meer dan SGD 10 mln, met vrijstellingen per categorie transacties onder de drempels van de TP Documentation Rules 2018.",
+  hk: "Hongkong: vrijgesteld bij twee van drie: omzet max. HKD 400 mln, activa max. HKD 300 mln, gemiddeld max. 100 werknemers. Verder per soort transactie onder HKD 220 mln (goederen), HKD 110 mln (financiële activa, immateriële activa) of HKD 44 mln (overig).",
+  au: "Australië: documentatie is niet verplicht maar nodig voor penalty protection; de Local File in ATO-formaat geldt alleen voor Country-by-Country reporting entities (groepsinkomen boven AUD 1 mrd). Vereenvoudigde opties in PCG 2017/2.",
+  nz: "Nieuw-Zeeland: geen wettelijke Local File-plicht; documentatie op verzoek. Kleine bedrijven kunnen soms volstaan met de transfer pricing questionnaire van Inland Revenue.",
+  tr: "Turkije: het jaarlijkse transfer pricing report geldt voor belastingplichtigen bij het Large Taxpayers Office (alle gelieerde transacties) en voor andere vennootschappen alleen voor transacties met buitenlandse gelieerde partijen en vrijhandelszones. Master File pas vanaf TRY 500 mln omzet en activa.",
+  ca: "Canada: nieuw regime voor boekjaren die beginnen na 4 november 2025 (S.C. 2026, c. 3). Voor eerdere jaren geldt het oude art. 247(4). Een vereenvoudigd documentatieregime (ontwerp Part XCVIII ITR) ligt er nog als concept; controleer de status.",
 };
 
 /**
