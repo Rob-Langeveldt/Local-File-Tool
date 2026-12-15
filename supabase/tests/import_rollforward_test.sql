@@ -1,5 +1,5 @@
 -- Test van import, bevriezen en roll-forward. Draai na auth_stub.sql, alle
--- migraties en foundation_test.sql (gebruikt dezelfde testgebruikers).
+-- migraties (inclusief chart_images) en foundation_test.sql (gebruikt dezelfde testgebruikers).
 \set QUIET on
 create or replace function pg_temp.as_user(p_id uuid, p_aal text) returns void language sql as $$
   select set_config('request.jwt.claims', json_build_object('sub', p_id, 'aal', p_aal)::text, false);
@@ -20,13 +20,15 @@ select pg_temp.as_user('00000000-0000-0000-0000-00000000000c','aal2');
 select public.acquire_dossier_lock('20000000-0000-0000-0000-000000000001');
 
 -- 1. Import vastleggen en toepassen
-insert into public.imports (id, dossier_id, file_name, file_sha256, file_size, parsed, report)
+insert into public.imports (id, dossier_id, file_name, file_sha256, file_size, parsed, report, charts)
 values ('30000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','input.xlsx',
         repeat('a',64), 1000,
-        '{"schemaVersion":1,"transactions":[{"key":"t1","name":"Services"}]}', '{"warnings":[]}');
+        '{"schemaVersion":1,"transactions":[{"key":"t1","name":"Services"}]}', '{"warnings":[]}',
+        '[{"kind":"legal","mime":"image/png","base64":"AAAA","width":10,"height":5}]');
 select public.apply_import('30000000-0000-0000-0000-000000000001');
 select pg_temp.check((select data->'transactions'->0->>'name' from public.dossier_data where dossier_id='20000000-0000-0000-0000-000000000001')='Services', 'import toegepast');
 select pg_temp.check((select status from public.imports where id='30000000-0000-0000-0000-000000000001')='applied', 'import gemarkeerd als toegepast');
+select pg_temp.check((select charts->0->>'kind' from public.dossier_data where dossier_id='20000000-0000-0000-0000-000000000001')='legal', 'Charts-afbeeldingen bij import overgenomen');
 
 do $$ begin
   begin
@@ -111,6 +113,7 @@ select set_config('test.new_id', public.roll_forward_dossier('20000000-0000-0000
 select pg_temp.check((select previous_dossier_id from public.dossiers where id=current_setting('test.new_id')::uuid)='20000000-0000-0000-0000-000000000001', 'nieuw jaar gekoppeld aan vorig jaar');
 select pg_temp.check((select data->'transactions'->0->>'key' from public.dossier_data where dossier_id=current_setting('test.new_id')::uuid)='t1', 'gegevens overgenomen met dezelfde transactiesleutel');
 select pg_temp.check((select carried_from from public.dossier_data where dossier_id=current_setting('test.new_id')::uuid)='20000000-0000-0000-0000-000000000001', 'herkomst gegevens vastgelegd');
+select pg_temp.check((select jsonb_array_length(charts) from public.dossier_data where dossier_id=current_setting('test.new_id')::uuid)=1, 'Charts-afbeeldingen meegenomen naar nieuw jaar');
 select pg_temp.check((select content->>'text' from public.dossier_texts where dossier_id=current_setting('test.new_id')::uuid and section_key='h4.functional_analysis')='FA 2025', 'tekst overgenomen');
 select pg_temp.check((select status from public.dossier_texts where dossier_id=current_setting('test.new_id')::uuid)='overgenomen', 'tekst gemarkeerd als overgenomen');
 select pg_temp.check((select count(*) from public.general_reviews where dossier_id=current_setting('test.new_id')::uuid)=0, 'General-beoordelingen niet overgenomen');

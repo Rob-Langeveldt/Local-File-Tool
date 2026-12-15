@@ -51,7 +51,10 @@ class Ctx {
   }
 }
 
-export type ParseResult = { data: ClientData | null; report: ImportReport };
+/** Afbeelding uit tabblad Charts, bewaard bij de import zodat hij in Word kan worden opgenomen. */
+export type StoredChart = { kind: "legal" | "organisational"; mime: string; base64: string; width: number; height: number };
+
+export type ParseResult = { data: ClientData | null; report: ImportReport; chartImages: StoredChart[] };
 
 export async function parseClientDataSheet(input: ArrayBuffer | Uint8Array): Promise<ParseResult> {
   const ctx = new Ctx();
@@ -69,7 +72,7 @@ export async function parseClientDataSheet(input: ArrayBuffer | Uint8Array): Pro
       ctx.add("warning", "Charts", "De afbeeldingen/vormen in het bestand konden niet worden gelezen; de gegevens wel. Controleer de organogrammen handmatig.");
     } catch {
       ctx.add("error", "-", "Het bestand kon niet worden gelezen. Gebruik een .xlsx-bestand (geen .xls of .xlsm met wachtwoord).");
-      return { data: null, report: emptyReport(ctx) };
+      return { data: null, report: emptyReport(ctx), chartImages: [] };
     }
   }
 
@@ -80,7 +83,7 @@ export async function parseClientDataSheet(input: ArrayBuffer | Uint8Array): Pro
       ctx.add(REQUIRED.includes(key) ? "error" : "warning", String(SHEETS[key]).replace(/[/^$]/g, ""), "Tabblad niet gevonden.");
     }
   }
-  if (REQUIRED.some((k) => !sheets[k])) return { data: null, report: emptyReport(ctx) };
+  if (REQUIRED.some((k) => !sheets[k])) return { data: null, report: emptyReport(ctx), chartImages: [] };
 
   const intro = parseIntro(sheets.intro!, ctx);
   const general = parseGeneral(sheets.general!, ctx);
@@ -90,7 +93,7 @@ export async function parseClientDataSheet(input: ArrayBuffer | Uint8Array): Pro
   const statements = sheets.statements
     ? parseStatements(sheets.statements, ctx)
     : { financialYear: null, currency: null, lines: [] };
-  const charts = sheets.charts && imagesReadable ? parseCharts(sheets.charts, ctx) : [];
+  const { charts, images: chartImages } = sheets.charts && imagesReadable ? parseCharts(wb, sheets.charts, ctx) : { charts: [], images: [] };
 
   // Kruiscontroles
   if (intro.financialYear && statements.financialYear && intro.financialYear !== statements.financialYear) {
@@ -117,11 +120,12 @@ export async function parseClientDataSheet(input: ArrayBuffer | Uint8Array): Pro
     for (const issue of parsed.error.issues.slice(0, 20)) {
       ctx.add("error", "-", `Onverwachte gegevens bij ${issue.path.join(".")}: ${issue.message}`);
     }
-    return { data: null, report: emptyReport(ctx) };
+    return { data: null, report: emptyReport(ctx), chartImages: [] };
   }
   const data = parsed.data;
   return {
     data,
+    chartImages,
     report: {
       items: ctx.items,
       counts: {
@@ -702,23 +706,72 @@ function parseStatements(ws: Worksheet, ctx: Ctx): ClientData["financialStatemen
 }
 
 // ---------------------------------------------------------------------------
-// Organogrammen (alleen aantal afbeeldingen; de afbeeldingen zelf volgen bij Word)
+// Organogrammen: aantal per soort plus de afbeeldingen zelf (voor Word)
 // ---------------------------------------------------------------------------
 
-function parseCharts(ws: Worksheet, ctx: Ctx): ClientData["charts"] {
+function parseCharts(wb: ExcelJS.Workbook, ws: Worksheet, ctx: Ctx): { charts: ClientData["charts"]; images: StoredChart[] } {
   const expl = explanationCol(ws);
   const legal = findFirst(ws, /^legal structure chart/);
   const org = findFirst(ws, /^organi[sz]ational chart/);
-  const images = ws.getImages().map((img) => ({ row: img.range.tl.nativeRow + 1, col: img.range.tl.nativeCol + 1 }));
-  const clientImages = images.filter((i) => i.col < expl);
-  const count = (from: number, to: number) => clientImages.filter((i) => i.row >= from && i.row < to).length;
-  const out: ClientData["charts"] = [];
-  if (legal) out.push({ kind: "legal", images: count(legal.row, org?.row ?? Infinity) });
-  if (org) out.push({ kind: "organisational", images: count(org.row, Infinity) });
-  for (const ch of out) {
+  const placed = ws
+    .getImages()
+    .map((img) => ({ row: img.range.tl.nativeRow + 1, col: img.range.tl.nativeCol + 1, id: Number(img.imageId) }))
+    .filter((i) => i.col < expl)
+    .sort((a, b) => a.row - b.row || a.col - b.col);
+  const kindOf = (row: number): StoredChart["kind"] | null =>
+    org && row >= org.row ? "organisational" : legal && row >= legal.row ? "legal" : null;
+  const charts: ClientData["charts"] = [];
+  const images: StoredChart[] = [];
+  let total = 0;
+  for (const p of placed) {
+    const kind = kindOf(p.row);
+    if (!kind) continue;
+    const media = wb.getImage(p.id) as { buffer?: ArrayBuffer | Uint8Array; base64?: string; extension?: string } | undefined;
+    const bytes = media?.buffer ? new Uint8Array(media.buffer as ArrayBuffer) : media?.base64 ? new Uint8Array(Buffer.from(media.base64.replace(/^data:[^,]*,/, ""), "base64")) : null;
+    const size = bytes ? imageSize(bytes) : null;
+    if (!bytes || !size) {
+      ctx.add("warning", ws.name, `Een afbeelding bij het ${kind === "legal" ? "juridische organogram" : "organisatieschema"} heeft een formaat dat niet in Word kan worden overgenomen (alleen PNG, JPEG of GIF).`);
+      continue;
+    }
+    total += bytes.byteLength;
+    if (total > MAX_CHART_BYTES) {
+      ctx.add("warning", ws.name, "De afbeeldingen in het tabblad Charts zijn samen groter dan 3 MB; niet alle afbeeldingen zijn bewaard. Verklein de afbeeldingen.");
+      break;
+    }
+    images.push({ kind, mime: size.mime, base64: Buffer.from(bytes).toString("base64"), width: size.width, height: size.height });
+  }
+  if (legal) charts.push({ kind: "legal", images: placed.filter((p) => kindOf(p.row) === "legal").length });
+  if (org) charts.push({ kind: "organisational", images: placed.filter((p) => kindOf(p.row) === "organisational").length });
+  for (const ch of charts) {
     if (ch.images === 0) {
-      ctx.add("warning", ws.name, `Geen afbeelding gevonden voor het ${ch.kind === "legal" ? "juridische organogram" : "organisatieschema"}.`);
+      ctx.add("warning", ws.name, `Geen afbeelding gevonden voor het ${ch.kind === "legal" ? "juridische organogram" : "organisatieschema"}. Vormen of SmartArt worden niet overgenomen; plak het schema als afbeelding.`);
     }
   }
-  return out;
+  return { charts, images };
+}
+
+const MAX_CHART_BYTES = 3 * 1024 * 1024;
+
+/** Afmetingen (px) en type uit de header van een PNG-, JPEG- of GIF-bestand. */
+export function imageSize(b: Uint8Array): { mime: string; width: number; height: number } | null {
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  if (b.length > 24 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) {
+    return { mime: "image/png", width: dv.getUint32(16), height: dv.getUint32(20) };
+  }
+  if (b.length > 10 && b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46) {
+    return { mime: "image/gif", width: dv.getUint16(6, true), height: dv.getUint16(8, true) };
+  }
+  if (b.length > 4 && b[0] === 0xff && b[1] === 0xd8) {
+    let i = 2;
+    while (i + 9 < b.length) {
+      if (b[i] !== 0xff) return null;
+      const marker = b[i + 1];
+      const len = dv.getUint16(i + 2);
+      if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+        return { mime: "image/jpeg", height: dv.getUint16(i + 5), width: dv.getUint16(i + 7) };
+      }
+      i += 2 + len;
+    }
+  }
+  return null;
 }

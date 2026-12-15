@@ -24,6 +24,7 @@ describe("client data sheet import", () => {
     expect(d.financialStatements.currency).toBe("EUR");
     expect(d.financialStatements.lines.find((l) => l.key === "revenue")?.value).toBe(10000000);
     expect(d.charts).toEqual([{ kind: "legal", images: 1 }, { kind: "organisational", images: 0 }]);
+    expect(r.chartImages.map((c) => [c.kind, c.mime, c.width > 0, c.height > 0])).toEqual([["legal", "image/png", true, true]]);
   });
 
   it("neemt voorbeeldregels niet mee", async () => {

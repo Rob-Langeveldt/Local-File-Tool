@@ -132,9 +132,14 @@ export default async function DossierPage({ params, searchParams }: PageProps<"/
           Bewerk per hoofdstuk en per transactie de teksten die in het Word-rapport komen. Teksten blijven bij een nieuw
           jaar behouden.
         </p>
-        <Link href={`/dossiers/${id}/teksten`} className="inline-block rounded bg-petrol px-4 py-2 text-sm font-semibold text-white hover:bg-petrol-dark">
-          Teksten openen
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link href={`/dossiers/${id}/teksten`} className="inline-block rounded bg-petrol px-4 py-2 text-sm font-semibold text-white hover:bg-petrol-dark">
+            Teksten openen
+          </Link>
+          <Link href={`/dossiers/${id}/word`} className="inline-block rounded border border-petrol px-4 py-2 text-sm font-semibold text-petrol hover:bg-petrol-light">
+            Word-rapport maken
+          </Link>
+        </div>
       </Card>
 
       <Card title="Dossiergegevens">

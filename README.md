@@ -5,8 +5,11 @@ Webapp voor het opstellen van transfer pricing Local Files. Deze versie bevat he
 dossier. Import van de client data sheet en het genereren van Word volgen in
 latere fasen.
 
-> Nooit klantdata, client data sheets, Word-bestanden of huisstijlbestanden in
-> deze repository zetten. `.gitignore` blokkeert de gangbare bestandstypen.
+> Nooit klantdata, client data sheets of Word-bestanden in deze repository
+> zetten. `.gitignore` blokkeert de gangbare bestandstypen. Uitzondering: het
+> lege basissjabloon in `src/lib/word/skeleton/` (stijlen, nummering, voettekst,
+> logo's en voorblad met alleen invulvelden), afgeleid met
+> `scripts/make_word_skeleton.py`. Daar staat geen klantinhoud in.
 
 ## Wat het fundament doet
 
@@ -133,3 +136,12 @@ Gebruik `auth_stub.sql` nooit in Supabase zelf.
 - Opent een bewerker met vergrendeling de tekstpagina, dan worden ontbrekende S/R-teksten in het dossier vastgelegd. Latere bibliotheekwijzigingen veranderen een dossier niet stil: de sectie toont "nieuwere standaardtekst".
 - Invulvelden zoals `{klantnaam}` en `{afkorting}` blijven in de opgeslagen tekst staan en worden bij weergave (en straks in Word) gevuld.
 - Database-test: `supabase/tests/text_templates_test.sql`.
+
+## Word-rapport (onderdeel 3)
+
+- Dossier → **Word-rapport maken** toont de aandachtspunten (lege secties, nog te beoordelen General-teksten, gewijzigde keuzes) en downloadt het .docx.
+- Opbouw: voorblad uit het basissjabloon, inhoudsopgave (veld, wordt bij openen in Word bijgewerkt; de kop zelf heeft geen nummer), afkortingen, hoofdstukken 1–7 met de teksten uit het dossier en de tabellen uit de client data sheet, per transactie 6.3.x (financiële transacties doorgenummerd), bijlagen.
+- Voetnoten in teksten: `[^tekst]` in de standaardteksten, knop **Voetnoot** in de editor.
+- Afbeeldingen uit tabblad Charts worden bij de import bewaard (kolom `charts`, migratie `20261215090000_chart_images.sql`) en gaan mee met roll-forward. Vormen en SmartArt kunnen niet worden overgenomen.
+- Basissjabloon opnieuw afleiden na een wijziging van het Word-sjabloon: `python3 -I scripts/make_word_skeleton.py <sjabloon.docx> src/lib/word/skeleton`.
+- Test: `npx vitest run src/lib/word` (met `WORD_DUMMY=<dummy.xlsx>` wordt ook het dummybestand opgebouwd).

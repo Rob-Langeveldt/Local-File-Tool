@@ -6,7 +6,9 @@
 export type Mark = { type: "bold" | "italic" | "underline" };
 export type TextNode = { type: "text"; text: string; marks?: Mark[] };
 export type HardBreak = { type: "hardBreak" };
-export type Inline = TextNode | HardBreak;
+/** Voetnoot: in Word een echte voetnoot, in de app een genummerd merkteken. */
+export type Footnote = { type: "footnote"; attrs: { text: string } };
+export type Inline = TextNode | HardBreak | Footnote;
 export type Paragraph = { type: "paragraph"; content?: Inline[] };
 export type Heading = { type: "heading"; attrs: { level: 3 | 4 }; content?: Inline[] };
 export type ListItem = { type: "listItem"; content: (Paragraph | BulletList | OrderedList)[] };
@@ -18,14 +20,15 @@ export type RichDoc = { type: "doc"; content: Block[] };
 export const EMPTY_DOC: RichDoc = { type: "doc", content: [{ type: "paragraph" }] };
 
 function inline(s: string): Inline[] {
-  // **vet** en *cursief*
+  // **vet**, *cursief* en [^voetnoottekst]
   const out: Inline[] = [];
-  const re = /(\*\*[^*]+\*\*|\*[^*]+\*)/g;
+  const re = /(\[\^[^\]]+\]|\*\*[^*]+\*\*|\*[^*]+\*)/g;
   let last = 0;
   for (const m of s.matchAll(re)) {
     if (m.index! > last) out.push({ type: "text", text: s.slice(last, m.index) });
     const tok = m[0];
-    if (tok.startsWith("**")) out.push({ type: "text", text: tok.slice(2, -2), marks: [{ type: "bold" }] });
+    if (tok.startsWith("[^")) out.push({ type: "footnote", attrs: { text: tok.slice(2, -1).trim() } });
+    else if (tok.startsWith("**")) out.push({ type: "text", text: tok.slice(2, -2), marks: [{ type: "bold" }] });
     else out.push({ type: "text", text: tok.slice(1, -1), marks: [{ type: "italic" }] });
     last = m.index! + tok.length;
   }
@@ -36,7 +39,7 @@ function inline(s: string): Inline[] {
 /**
  * Eenvoudige opmaaktaal voor standaardteksten in de code:
  * lege regel = nieuwe alinea, "- " = opsomming, "1. " = genummerd,
- * "### " = subkop, "#### " = kleinere subkop, **vet**, *cursief*.
+ * "### " = subkop, "#### " = kleinere subkop, [^tekst] = voetnoot, **vet**, *cursief*.
  */
 export function fromMarkup(src: string): RichDoc {
   const blocks: Block[] = [];
@@ -65,6 +68,7 @@ export function toPlain(doc: RichDoc | { content?: unknown[] } | null | undefine
     const o = n as { type?: string; text?: string; content?: unknown[] };
     if (o.type === "text") return o.text ?? "";
     if (o.type === "hardBreak") return "\n";
+    if (o.type === "footnote") return "";
     const inner = (o.content ?? []).map(walk).join(o.type === "doc" || o.type?.endsWith("List") ? "\n" : "");
     return o.type === "listItem" ? `• ${inner}` : inner;
   };
@@ -80,9 +84,9 @@ export function fillPlaceholders(doc: RichDoc, values: Record<string, string | n
   const map = (n: unknown): unknown => {
     if (!n || typeof n !== "object") return n;
     const o = n as Record<string, unknown>;
-    if (o.type === "text" && typeof o.text === "string") {
-      return { ...o, text: o.text.replace(/\{([a-z_]+)\}/g, (m, k: string) => values[k] ?? m) };
-    }
+    const fill = (t: string) => t.replace(/\{([a-z_]+)\}/g, (m, k: string) => values[k] ?? m);
+    if (o.type === "text" && typeof o.text === "string") return { ...o, text: fill(o.text) };
+    if (o.type === "footnote") return { ...o, attrs: { text: fill(String((o.attrs as { text?: string } | undefined)?.text ?? "")) } };
     if (Array.isArray(o.content)) return { ...o, content: o.content.map(map) };
     return o;
   };
@@ -106,6 +110,10 @@ export function sanitizeDoc(input: unknown): RichDoc | null {
     if (!n || typeof n !== "object") return null;
     const o = n as Record<string, unknown>;
     if (o.type === "hardBreak") return { type: "hardBreak" };
+    if (o.type === "footnote") {
+      const text = String((o.attrs as { text?: unknown } | undefined)?.text ?? "").trim().slice(0, 2000);
+      return text ? { type: "footnote", attrs: { text } } : null;
+    }
     if (o.type !== "text" || typeof o.text !== "string") return null;
     const marks = Array.isArray(o.marks)
       ? (o.marks as { type?: string }[]).filter((m) => m && okMarks.has(String(m.type))).map((m) => ({ type: m.type as Mark["type"] }))

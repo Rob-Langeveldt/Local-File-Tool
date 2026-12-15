@@ -25,7 +25,7 @@ export async function uploadImport(_prev: FormState, formData: FormData): Promis
 
   const bytes = new Uint8Array(await file.arrayBuffer());
   const sha256 = createHash("sha256").update(bytes).digest("hex");
-  const { data, report } = await parseClientDataSheet(bytes);
+  const { data, report, chartImages } = await parseClientDataSheet(bytes);
 
   const supabase = await createClient();
   const { data: dossier } = await supabase.from("dossiers").select("fiscal_year, status").eq("id", dossierId).maybeSingle();
@@ -46,23 +46,32 @@ export async function uploadImport(_prev: FormState, formData: FormData): Promis
     report.matching = assignKeys(data, current ? readClientData(current.data) : null);
   }
 
-  const { data: inserted, error } = await supabase
+  const row = {
+    dossier_id: dossierId,
+    file_name: file.name.slice(0, 255),
+    file_sha256: sha256,
+    file_size: file.size,
+    parsed: data ?? { schemaVersion: null },
+    report,
+  };
+  let { data: inserted, error } = await supabase
     .from("imports")
-    .insert({
-      dossier_id: dossierId,
-      file_name: file.name.slice(0, 255),
-      file_sha256: sha256,
-      file_size: file.size,
-      parsed: data ?? { schemaVersion: null },
-      report,
-    })
+    .insert({ ...row, charts: data ? chartImages : [] })
     .select("id")
     .single();
+  if (error && isMissingColumn(error)) {
+    // Migratie chart_images nog niet gedraaid: importeer zonder afbeeldingen.
+    ({ data: inserted, error } = await supabase.from("imports").insert(row).select("id").single());
+  }
   if (error || !inserted) {
     console.error("import opslaan mislukt", error?.code, error?.message);
     return { error: `Opslaan van de import is mislukt (code ${error?.code ?? "onbekend"}).` };
   }
   redirect(`/dossiers/${dossierId}/import/${inserted.id}`);
+}
+
+function isMissingColumn(error: { code?: string }) {
+  return error.code === "42703" || error.code === "PGRST204";
 }
 
 export async function applyImport(formData: FormData) {

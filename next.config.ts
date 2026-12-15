@@ -12,6 +12,10 @@ const nextConfig: NextConfig = {
   // Elke pagina hoort bij een ingelogde gebruiker en wordt per verzoek
   // opgebouwd; Cache Components staat daarom bewust uit.
   poweredByHeader: false,
+  // Het Word-basissjabloon wordt tijdens het genereren van schijf gelezen.
+  outputFileTracingIncludes: {
+    "/dossiers/[id]/word/download": ["./src/lib/word/skeleton/**/*"],
+  },
   // Client data sheets worden via een server action geupload (max. 4 MB;
   // Vercel staat maximaal 4,5 MB per verzoek toe).
   experimental: {
