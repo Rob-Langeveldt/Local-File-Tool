@@ -19,6 +19,8 @@ export type LibraryEntry = {
   draft: boolean;
   hash: string;
   updatedAt: string | null;
+  /** Tekst komt uit de client data sheet (toelichting in tabblad General), niet uit de bibliotheek. */
+  generated?: boolean;
 };
 
 /** Korte, stabiele vingerafdruk van een document (FNV-1a, 32 bits). */
@@ -53,6 +55,25 @@ function entry(def: TemplateDef, row: TemplateRow | undefined): LibraryEntry {
 export function buildLibrary(rows: TemplateRow[]): Map<string, LibraryEntry> {
   const byKey = new Map(rows.map((r) => [r.key, r]));
   return new Map(TEMPLATES.map((d) => [d.key, entry(d, byKey.get(d.key))]));
+}
+
+/** Platte tekst uit de sheet als document: elke regel een alinea. */
+export function plainToDoc(text: string): RichDoc {
+  const paras = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  return paras.length
+    ? { type: "doc", content: paras.map((p) => ({ type: "paragraph" as const, content: [{ type: "text" as const, text: p }] })) }
+    : { type: "doc", content: [{ type: "paragraph" }] };
+}
+
+/** Bibliotheek aangevuld met teksten die uit de sheet komen (per dossier). */
+export function withGenerated(library: Map<string, LibraryEntry>, generated: { key: string; title: string; text: string }[]): Map<string, LibraryEntry> {
+  if (!generated.length) return library;
+  const out = new Map(library);
+  for (const g of generated) {
+    const doc = plainToDoc(g.text);
+    out.set(g.key, { key: g.key, title: g.title, group: "Uit de client data sheet", doc, builtinDoc: doc, version: 0, draft: false, hash: docHash(doc), updatedAt: null, generated: true });
+  }
+  return out;
 }
 
 export function isKnownTemplate(key: string): boolean {

@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import type { ClientData } from "@/lib/import/schema";
 import { SCHEMA_VERSION } from "@/lib/import/schema";
 import { TEMPLATES, TEMPLATE_BY_KEY } from "../defaults";
-import { buildLibrary, docHash } from "../library";
+import { buildLibrary, docHash, withGenerated } from "../library";
 import { methodRows, ruleSetFor } from "../methods";
 import { fillPlaceholders, fromMarkup, PLACEHOLDERS, sanitizeDoc, toPlain } from "../richtext";
-import { allSections, buildSections, placeholderValues } from "../sections";
+import { allSections, buildSections, generatedTexts, placeholderValues, policyPercent } from "../sections";
 import { buildTable } from "../tables";
 import { fromLibrary, sectionState, type TextRow } from "../state";
 
@@ -89,15 +89,35 @@ describe("sectie-indeling", () => {
     expect(sections.find((s) => s.key === `${k7}.method.manual`)?.warning).toMatch(/geen regeltekst/);
   });
   it("koppelt General-vragen aan de juiste secties", () => {
-    expect(sections.find((s) => s.key === "std.ch3.restructurings_none")?.general).toEqual([1]);
-    expect(sections.find((s) => s.key === "std.ch3.intangibles_none")?.general).toEqual([2]);
+    expect(sections.find((s) => s.key === "r.ch3.restructurings")?.general).toEqual([1]);
+    expect(sections.find((s) => s.key === "r.ch3.intangibles")?.general).toEqual([2]);
     expect(sections.find((s) => s.key === "std.ch6.policies_intro")?.general).toEqual([3]);
-    expect(sections.find((s) => s.key === "std.ch7.tax_position")?.general).toEqual([4]);
+    expect(sections.find((s) => s.key === "r.ch7.tax_position")?.general).toEqual([4]);
   });
-  it("waarschuwt als een 'geen'-standaardtekst botst met het antwoord in General", () => {
-    const withYes = { ...data, general: [{ number: 1, question: "q", answer: "Yes", explanation: null }] };
-    expect(allSections(buildSections(withYes)).find((s) => s.key === "std.ch3.restructurings_none")?.warning).toMatch(/vraag 1 met Yes/);
-    expect(sections.find((s) => s.key === "std.ch3.restructurings_none")?.warning).toBeUndefined();
+  it("neemt bij Yes in General de toelichting uit de sheet over, bij No de standaardtekst", () => {
+    expect(sections.find((s) => s.key === "r.ch3.restructurings")?.templateKey).toBe("std.ch3.restructurings_none");
+    const withYes = { ...data, general: [{ number: 1, question: "q", answer: "Yes", explanation: "Regel een.\nRegel twee." }, { number: 4, question: "q", answer: "Yes", explanation: null }] };
+    const g = buildSections(withYes);
+    const r = allSections(g).find((s) => s.key === "r.ch3.restructurings")!;
+    expect(r).toMatchObject({ kind: "R", templateKey: "gen.general.q1", basis: "yes" });
+    const lib = withGenerated(buildLibrary([]), generatedTexts(g));
+    const st = sectionState(r, undefined, lib);
+    expect(st.generated).toBe(true);
+    expect(toPlain(st.doc)).toBe("Regel een.\nRegel twee.");
+    const tax = allSections(g).find((s) => s.key === "r.ch7.tax_position")!;
+    expect(tax.kind).toBe("H");
+    expect(tax.warning).toMatch(/zonder toelichting/);
+  });
+  it("conclusie per transactie hangt af van de benchmark en waarschuwt buiten de range", () => {
+    const k1 = `ic:${data.icTransactions[0].key}.conclusion`;
+    expect(sections.find((s) => s.key === k1)?.templateKey).toBe("rule.ic.conclusion.benchmark");
+    expect(sections.find((s) => s.key === `ic:${data.icTransactions[1].key}.conclusion`)?.templateKey).toBe("rule.ic.conclusion.no_benchmark");
+    const d = { ...data, icTransactions: [{ ...data.icTransactions[0], tpPolicy: "Cost plus 2%" }], benchmarks: [{ ...data.benchmarks[0], lowerQuartile: 0.031, upperQuartile: 0.081 }] };
+    expect(allSections(buildSections(d)).find((s) => s.key === k1)?.warning).toMatch(/buiten de interkwartielrange/);
+    expect(policyPercent("Cost plus 5,5%")).toBeCloseTo(0.055);
+  });
+  it("nummert financiële transacties door na de intercompany-transacties", () => {
+    expect(groups.find((g) => g.id.startsWith("ft:"))?.title).toMatch(/^6\.3\.8 Financial Transaction A1/);
   });
   it("zet tabellen op de plek van het Word-sjabloon", () => {
     const kinds = (k: string) => sections.find((s) => s.key === k)?.tables?.map((t) => t.kind);

@@ -29,6 +29,8 @@ export type SectionState = {
   basisChanged: boolean;
   /** Bibliotheektekst is nog concept (niet door Rob beoordeeld). */
   draftTemplate: boolean;
+  /** De tekst komt uit de client data sheet (toelichting in tabblad General). */
+  generated: boolean;
 };
 
 export function readStored(content: unknown): StoredText {
@@ -60,6 +62,7 @@ export function sectionState(def: SectionDef, row: TextRow | undefined, library:
       newerStandard: false,
       basisChanged: false,
       draftTemplate: !!lib?.draft,
+      generated: !!lib?.generated,
     };
   }
   const s = readStored(row.content);
@@ -75,5 +78,6 @@ export function sectionState(def: SectionDef, row: TextRow | undefined, library:
     newerStandard: sameTemplate && !!s.templateHash && s.templateHash !== lib!.hash,
     basisChanged: def.kind === "R" && (!sameTemplate || (def.basis ?? null) !== (s.basis ?? null)),
     draftTemplate: sameTemplate && !!lib?.draft && !(!!s.templateHash && docHash(s.doc) !== s.templateHash),
+    generated: !!lib?.generated,
   };
 }

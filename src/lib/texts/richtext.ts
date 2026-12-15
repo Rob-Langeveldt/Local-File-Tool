@@ -96,6 +96,7 @@ export const PLACEHOLDERS: Record<string, string> = {
   boekjaar: "Boekjaar van het dossier",
   transactie: "Naam van de transactie (alleen in transactieteksten)",
   transactienummer: "Nummer van de transactie (alleen in transactieteksten)",
+  beleid: "Toegepast TP-beleid uit de sheet (alleen in transactieteksten)",
 };
 
 /** Controleert dat een document alleen toegestane elementen bevat (invoer uit de browser). */

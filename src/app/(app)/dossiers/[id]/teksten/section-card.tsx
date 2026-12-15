@@ -113,13 +113,21 @@ export function SectionCard({
         ) : null}
         {state.newerStandard && !state.basisChanged ? (
           <p className="rounded border-l-4 border-petrol bg-petrol-light px-3 py-2">
-            In de tekstbibliotheek staat inmiddels een nieuwere standaardtekst.{" "}
+            {state.generated
+              ? "De toelichting in de client data sheet is gewijzigd sinds deze tekst is overgenomen."
+              : "In de tekstbibliotheek staat inmiddels een nieuwere standaardtekst."}{" "}
             {canWrite ? (
               <button type="button" className="font-semibold text-petrol underline" disabled={pending} onClick={() => run(() => resetToStandard(dossierId, def.key))}>
-                Nieuwe standaardtekst overnemen
+                {state.generated ? "Nieuwe toelichting uit de sheet overnemen" : "Nieuwe standaardtekst overnemen"}
               </button>
             ) : null}
             {state.differs ? " Let op: je eigen aanpassingen in deze sectie gaan dan verloren." : ""}
+          </p>
+        ) : null}
+        {state.generated && state.status !== "beoordeeld" ? (
+          <p className="rounded border-l-4 border-amber-500 bg-amber-50 px-3 py-2">
+            <strong>Te beoordelen:</strong> deze tekst is automatisch overgenomen uit de toelichting in tabblad General van de
+            client data sheet, omdat de vraag met Yes is beantwoord. Controleer de tekst en zet de status op Beoordeeld.
           </p>
         ) : null}
         {state.draftTemplate ? (
@@ -180,12 +188,12 @@ export function SectionCard({
                   <span>
                     Je aanpassingen gaan verloren.{" "}
                     <button type="button" className="font-semibold text-red-700 underline" disabled={pending} onClick={() => run(() => resetToStandard(dossierId, def.key), () => setConfirmReset(false))}>
-                      Ja, terug naar standaardtekst
+                      {state.generated ? "Ja, terug naar de toelichting" : "Ja, terug naar standaardtekst"}
                     </button>{" "}
                     <button type="button" className="underline" onClick={() => setConfirmReset(false)}>Nee</button>
                   </span>
                 ) : (
-                  <button type="button" className="text-petrol underline" onClick={() => setConfirmReset(true)}>Terug naar standaardtekst</button>
+                  <button type="button" className="text-petrol underline" onClick={() => setConfirmReset(true)}>{state.generated ? "Terug naar de toelichting uit de sheet" : "Terug naar standaardtekst"}</button>
                 )
               ) : null}
               {def.templateKey && state.differs ? <span className="text-xs text-gray-500">Aangepast t.o.v. de standaardtekst</span> : null}

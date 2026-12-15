@@ -2,8 +2,8 @@ import "server-only";
 import type { createClient } from "@/lib/supabase/server";
 import { readClientData } from "@/lib/import/load";
 import type { ClientData } from "@/lib/import/schema";
-import { buildLibrary, type LibraryEntry, type TemplateRow } from "./library";
-import { allSections, buildSections, type SectionDef, type SectionGroup } from "./sections";
+import { buildLibrary, withGenerated, type LibraryEntry, type TemplateRow } from "./library";
+import { allSections, buildSections, generatedTexts, type SectionDef, type SectionGroup } from "./sections";
 import { fromLibrary, type TextRow } from "./state";
 
 type Supa = Awaited<ReturnType<typeof createClient>>;
@@ -38,13 +38,14 @@ async function readRows(supabase: Supa, dossierId: string): Promise<Map<string, 
  * niet stil veranderen.
  */
 export async function loadDossierTexts(supabase: Supa, dossierId: string, materialise: boolean): Promise<DossierTexts> {
-  const [{ data: stored }, library, rows] = await Promise.all([
+  const [{ data: stored }, baseLibrary, rows] = await Promise.all([
     supabase.from("dossier_data").select("data").eq("dossier_id", dossierId).maybeSingle(),
     loadLibrary(supabase),
     readRows(supabase, dossierId),
   ]);
   const data = stored ? readClientData(stored.data) : null;
   const groups = buildSections(data);
+  const library = withGenerated(baseLibrary, generatedTexts(groups));
   if (!materialise) return { data, groups, library, rows };
 
   const missing = allSections(groups).filter((d) => d.templateKey && !rows.has(d.key) && library.has(d.templateKey));

@@ -38,6 +38,8 @@ export type SectionDef = {
   warning?: string;
   /** Extra invulvelden (transactienaam en -nummer). */
   values?: Record<string, string>;
+  /** R: tekst komt uit de client data sheet (templateKey begint met "gen."). */
+  generatedText?: string;
 };
 
 export type SectionGroup = { id: string; title: string; sections: SectionDef[] };
@@ -53,15 +55,43 @@ const H = (key: string, title: string, guidance: string, extra: Partial<SectionD
 
 const yes = (v: string | null | undefined) => !!v && /^y(es)?$|^ja$/i.test(v.trim());
 
-/** Waarschuwing als de standaardtekst "geen ..." niet past bij het antwoord in tabblad General. */
-function contradicts(data: ClientData | null, q: number, what: string): string | undefined {
+/**
+ * Secties die afhangen van een ja/nee-vraag in tabblad General (Rob, 15 dec):
+ * bij No de standaardtekst ("geen ..."), bij Yes de toelichting die in het
+ * tekstvak in de client data sheet staat.
+ */
+function generalRule(data: ClientData | null, key: string, title: string, q: number, noTemplate: string): SectionDef {
   const g = data?.general.find((x) => x.number === q);
-  return yes(g?.answer) ? `In tabblad General is vraag ${q} met Yes beantwoord, maar deze standaardtekst zegt dat er ${what}. Pas de tekst aan.` : undefined;
+  const base = { key, title, general: [q] };
+  if (!yes(g?.answer)) return { ...base, kind: "R", templateKey: noTemplate, basis: "no" };
+  const text = g?.explanation?.trim();
+  if (!text) {
+    return {
+      ...base,
+      kind: "H",
+      guidance: `In tabblad General is vraag ${q} met Yes beantwoord, maar het tekstvak met de toelichting is leeg. Schrijf de tekst hier zelf of vul de toelichting in de sheet in en lees die opnieuw in.`,
+      warning: `Vraag ${q} is met Yes beantwoord zonder toelichting in de sheet.`,
+    };
+  }
+  return { ...base, kind: "R", templateKey: `gen.general.q${q}`, basis: "yes", generatedText: text };
+}
+
+/** Eerste percentage uit een beleidsomschrijving, bijvoorbeeld "Cost plus 5%" -> 0,05. */
+export function policyPercent(policy: string | null | undefined): number | null {
+  const m = policy?.match(/(-?\d+(?:[.,]\d+)?)\s*%/);
+  return m ? Number(m[1].replace(",", ".")) / 100 : null;
+}
+
+/** Teksten uit de sheet die als bibliotheektekst dienen (voor withGenerated). */
+export function generatedTexts(groups: SectionGroup[]): { key: string; title: string; text: string }[] {
+  return allSections(groups)
+    .filter((d) => d.generatedText && d.templateKey)
+    .map((d) => ({ key: d.templateKey!, title: d.title, text: d.generatedText! }));
 }
 
 function icSections(data: ClientData, t: IcTransaction): SectionDef[] {
   const p = `ic:${t.key}`;
-  const values = { transactie: t.name ?? `Transaction ${t.number}`, transactienummer: String(t.number) };
+  const values = { transactie: t.name ?? `Transaction ${t.number}`, transactienummer: String(t.number), ...(t.tpPolicy ? { beleid: t.tpPolicy } : {}) };
   const v = { values };
   const ic = t.key;
   const out: SectionDef[] = [
@@ -111,7 +141,15 @@ function icSections(data: ClientData, t: IcTransaction): SectionDef[] {
     });
   }
   out.push(H(`${p}.corroborative`, "Corroborative analysis", "Optioneel: een aanvullende onderbouwing (bijvoorbeeld een vergelijking met brancheonderzoek). Blijft in Word weg als je niets invult.", { ...v, optional: true }));
-  out.push(S("std.ic.conclusion", { key: `${p}.conclusion`, title: "Conclusion", ...v }));
+  // Conclusie: tekstvoorstel dat de transactie zakelijk is, afhankelijk van de benchmark.
+  const basis = bench ? "benchmark" : "no_benchmark";
+  let warning: string | undefined;
+  const pct = policyPercent(t.tpPolicy);
+  if (bench && pct !== null && bench.lowerQuartile !== null && bench.upperQuartile !== null && (pct < bench.lowerQuartile - 1e-9 || pct > bench.upperQuartile + 1e-9)) {
+    const f = (x: number) => `${(x * 100).toFixed(2).replace(".", ",")}%`;
+    warning = `Het beleid (${f(pct)}) valt buiten de interkwartielrange van de benchmark (${f(bench.lowerQuartile)} tot ${f(bench.upperQuartile)}). De standaardconclusie klopt dan niet; pas de tekst aan.`;
+  }
+  out.push({ key: `${p}.conclusion`, title: "Conclusion", kind: "R", templateKey: `rule.ic.conclusion.${basis}`, basis, values, warning });
   return out;
 }
 
@@ -172,8 +210,8 @@ export function buildSections(data: ClientData | null): SectionGroup[] {
         H("h.ch3.management", "3.5 Local organisation chart (toelichting)", "Beschrijf door wie de lokale activiteiten worden geleid, aan wie het management rapporteert en waar die personen kantoor houden."),
         H("h.ch3.strategy", "3.6 Description of business strategies", "Beschrijf de bedrijfsstrategie van de lokale entiteit en wijzigingen ten opzichte van vorig jaar."),
         S("std.ch3.restructurings_intro", { general: [1, 2] }),
-        S("std.ch3.restructurings_none", { general: [1], warning: contradicts(data, 1, "geen herstructureringen waren") }),
-        S("std.ch3.intangibles_none", { general: [2], warning: contradicts(data, 2, "geen immateriële activa zijn overgedragen") }),
+        generalRule(data, "r.ch3.restructurings", "3.7.1 Business Restructurings", 1, "std.ch3.restructurings_none"),
+        generalRule(data, "r.ch3.intangibles", "3.7.2 Intangible Transfers", 2, "std.ch3.intangibles_none"),
         S("std.ch3.competitors_intro", { tables: [{ kind: "competitors" }] }),
       ],
     },
@@ -206,8 +244,10 @@ export function buildSections(data: ClientData | null): SectionGroup[] {
   for (const t of data?.icTransactions ?? []) {
     groups.push({ id: `ic:${t.key}`, title: `6.3.${t.number} Transaction ${t.number}: ${t.name ?? ""}`.trim(), sections: icSections(data!, t) });
   }
+  // Financiële transacties nummeren door na de intercompany-transacties (6.3.7, 6.3.8, ...), elk als eigen transactie.
+  const icCount = Math.max(0, data?.icTransactions.length ?? 0, ...(data?.icTransactions ?? []).map((t) => t.number));
   (data?.financialTransactions ?? []).forEach((t, i) => {
-    groups.push({ id: `ft:${t.key}`, title: `6.4.${i + 1} Financial Transaction ${t.code}: ${t.categoryName ?? t.category}${t.lender && t.borrower ? ` (${t.lender} → ${t.borrower})` : ""}`, sections: ftSections(t) });
+    groups.push({ id: `ft:${t.key}`, title: `6.3.${icCount + i + 1} Financial Transaction ${t.code}: ${t.categoryName ?? t.category}${t.lender && t.borrower ? ` (${t.lender} → ${t.borrower})` : ""}`, sections: ftSections(t) });
   });
 
   groups.push({
@@ -215,7 +255,7 @@ export function buildSections(data: ClientData | null): SectionGroup[] {
     title: "7 Financial Information",
     sections: [
       S("std.ch7.position_intro", { tables: [{ kind: "statements" }], tablesFirst: true }),
-      S("std.ch7.tax_position", { general: [4], warning: contradicts(data, 4, "geen APA's of rulings zijn") }),
+      generalRule(data, "r.ch7.tax_position", "7.2 Tax position", 4, "std.ch7.tax_position"),
     ],
   });
   return groups;

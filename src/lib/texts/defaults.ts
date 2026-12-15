@@ -228,8 +228,10 @@ Comparability adjustments should be considered if (and only if) they are expecte
 
 In light of the above, for the intercompany transaction under review, comparability adjustments have been applied in the benchmark study to increase the reliability of the results. The adjustments applied are described in the benchmark study report included in the appendix.`, true),
 
-  T("std.ic.conclusion", "6.3 Per intercompany-transactie", "Conclusie", `
-With respect to the {transactie} the applied transfer pricing policy is supported by the economic analysis and as such can be considered at arm's length.`, true),
+  T("rule.ic.conclusion.benchmark", "6.3 Per intercompany-transactie", "Conclusie: met benchmark", `
+With respect to the {transactie}, the applied transfer pricing policy ({beleid}) is supported by the economic analysis. As the transfer pricing policy falls within the interquartile range of the benchmark study, the transaction is considered to be at arm's length.`, true),
+  T("rule.ic.conclusion.no_benchmark", "6.3 Per intercompany-transactie", "Conclusie: zonder benchmark", `
+With respect to the {transactie}, the applied transfer pricing policy ({beleid}) is supported by the comparability analysis and is in line with industry-standard and market-common practices. Therefore, the transfer pricing policy can be considered to be at arm's length.`, true),
 
   // ------------------------------------------------- Per financiële transactie
   T("std.ft.terms_intro", "6.4 Per financiële transactie", "Voorwaarden (inleiding)", `
