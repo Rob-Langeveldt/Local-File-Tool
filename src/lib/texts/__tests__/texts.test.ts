@@ -137,7 +137,11 @@ describe("sectie-indeling", () => {
     expect(lb("Mexico").warning).toMatch(/MXN 13 mln/);
     expect(lb("Panama").templateKey).toBe("rule.legal_basis.pa");
     expect(lb("Brazil").templateKey).toBe("rule.legal_basis.other");
-    expect(lb("Brazil").warning).toBeDefined();
+    expect(lb("Brazil").warning).toMatch(/^Voor Brazil: er is geen landspecifieke wettekst/);
+    expect(lb("Other").templateKey).toBe("rule.legal_basis.other");
+    expect(lb("Other").warning).toMatch(/^Land "Other" gekozen/);
+    expect(placeholderValues({ ...data, country: "Other" }, 2025).land).toBe("the relevant jurisdiction");
+    expect(placeholderValues({ ...data, country: "Brazil" }, 2025).land).toBe("Brazil");
     expect(lb("UK").templateKey).toBe("rule.legal_basis.gb");
     expect(lb(null).warning).toMatch(/niet ingevuld/);
     expect(lb("Austria").warning).toMatch(/EUR 50 mln/);

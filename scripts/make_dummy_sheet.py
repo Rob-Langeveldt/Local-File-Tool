@@ -8,8 +8,9 @@ niets van de opmaak verloren gaat.
 Gebruik:  python3 -I scripts/make_dummy_sheet.py sjabloon.xlsx dummy.xlsx
 
 Het sjabloon zelf hoort NIET in de repository. De celadressen hieronder volgen
-de versie van het sjabloon van 6 dec 2026; bij een gewijzigd sjabloon moeten ze
-mogelijk worden bijgewerkt. (De import zelf werkt op labels, niet op deze
+de versie van het sjabloon van 15 dec 2026 (na scripts/extend_client_sheet.py:
+landcel D17, 20 transacties van 30 regels). Bij een gewijzigd sjabloon moeten
+ze mogelijk worden bijgewerkt. (De import zelf werkt op labels, niet op deze
 adressen.)
 """
 import re
@@ -44,7 +45,7 @@ YES_TEXT = "Please provide details on your anwer in the box below:"
 
 DATA = {
     "intro": {
-        "D15": "Dummy Group", "D16": 2025,
+        "D15": "Dummy Group", "D16": 2025, "D17": "Netherlands",
         "D22": "Dummy Group Netherlands", "E22": "DNL",
         "D24": "Dummy Holding B.V.", "E24": "DHB",
         "D25": "Dummy Production B.V.", "E25": "DPB",
@@ -73,7 +74,7 @@ DATA = {
         "B74": "Dummy: from 2025 the mark-up on IT support services was increased from 5% to 7% following a new benchmark study.",
         "E96": "No", "B99": NO_TEXT.format(n=4),
     },
-    "ic": {"G14": 6},
+    "ic": {"G14": 7},
     "ft": {"G15": 3},
     "fs": {
         "I13": 2025, "I14": "EUR",
@@ -89,21 +90,25 @@ IC = [
     (25, "Provision of management services",
      dict(M="Service provider", O="Service recipient", Q="TNMM", S="Net Cost Plus Margin", U="Cost plus 5%", W="Yes", Y="Service provider"),
      [("DHB", "DPB", "EUR", 450000), ("DHB", "DSB", "EUR", 275000), ("DHB", "DRB", "EUR", 125000)]),
-    (46, "Sale of finished products",
+    (56, "Sale of finished products",
      dict(M="Contract manufacturer", O="Limited risk distributor", Q="TNMM", S="Net Cost Plus Margin", U="Cost plus 6%", W="Yes", Y="Contract manufacturer"),
      [("DPB", "DSB", "EUR", 12500000), ("DPB", "Dummy GmbH", "EUR", 4800000)]),
-    (67, "Licence of trademarks",
+    (87, "Licence of trademarks",
      dict(M="Licensor", O="Licensee", Q="External CUP", S="N/a", U="Royalty 3% of net sales", W="No", Y="N/a"),
      [("DHB", "DSB", "EUR", 350000)]),
-    (88, "IT support services",
+    (118, "IT support services",
      dict(M="Service provider", O="Service recipient", Q="TNMM", S="Net Cost Plus Margin", U="Cost plus 7%", W="Yes", Y="Service provider"),
      [("DSB", "DPB", "EUR", 180000), ("DSB", "DRB", "EUR", 60000)]),
-    (97, "Contract research and development",
+    (149, "Contract research and development",
      dict(M="Contract R&D service provider", O="Principal", Q="TNMM", S="Net Cost Plus Margin", U="Cost plus 8%", W="Yes", Y="Contract R&D service provider"),
      [("DRB", "DHB", "EUR", 2100000)]),
-    (106, "Purchase of raw materials",
+    (180, "Purchase of raw materials",
      dict(M="Entrepreneur", O="Contract manufacturer", Q="Internal CUP", S="N/a", U="Market price", W="No", Y="N/a"),
      [("Dummy Ltd", "DPB", "GBP", 950000)]),
+    # Transactie 7 (voorbij het oude maximum van 6) met 12 regels: regels 11 en 12 staan in het ingeklapte deel
+    (211, "Recharge of shared office costs",
+     dict(M="Service provider", O="Service recipient", Q="TNMM", S="Net Cost Plus Margin", U="Cost plus 5%", W="Yes", Y="Service provider"),
+     [("DHB", f"Dummy Branch {i}", "EUR", 10000 + 1000 * i) for i in range(1, 13)]),
 ]
 
 # Financiële transacties: (startrij, letter, categorienaam, regels)
@@ -113,11 +118,11 @@ FT = [
         dict(E="DHB", G="DSB", I="Netherlands", K="EUR", M=96000, O=2400000, Q=0.04, S=date(2024, 7, 1), U=date(2029, 6, 30), W="Fixed", Y="Unsecured", AA="No", AC="BBB", AG="Yes", AI="Working capital", AK="Lender", AM="Borrower"),
         dict(E="DHB", G="Dummy GmbH", I="Germany", K="EUR", M=150000, O=3000000, Q=0.05, S=date(2025, 3, 1), U=date(2032, 2, 28), W="Floating", Y="Secured", AA="Yes", AC="BBB-", AG="Yes", AI="Acquisition financing", AK="Lender", AM="Borrower"),
     ]),
-    (37, "B", "Cash pool (zero balancing)", [
+    (57, "B", "Cash pool (zero balancing)", [
         dict(E="DHB", G="DPB", I="Netherlands", K="EUR", M=12500, O=1000000, Q=0.0125, S=date(2025, 1, 1), U=date(2025, 12, 31), W="Floating", Y="Unsecured", AA="No", AC="A-", AE="External CUP", AG="Yes", AI="Short-term liquidity", AK="Cash Pool Leader", AM="Borrower"),
         dict(E="DHB", G="DSB", I="Netherlands", K="EUR", M=6250, O=500000, Q=0.0125, S=date(2025, 1, 1), U=date(2025, 12, 31), W="Floating", Y="Unsecured", AA="No", AC="A-", AG="Yes", AI="Short-term liquidity", AK="Cash Pool Leader", AM="Borrower"),
     ]),
-    (48, "C", "Parent company guarantee", [
+    (88, "C", "Parent company guarantee", [
         dict(E="DHB", G="DPB", I="Netherlands", K="EUR", M=15000, O=3000000, Q=0.005, S=date(2025, 1, 1), U=date(2027, 12, 31), W="Fixed", Y="Unsecured", AA="No", AC="BBB", AE="External CUP", AG="Yes", AI="Guarantee for bank facility", AK="Guarantor", AM="Guarantee"),
     ]),
 ]
@@ -130,23 +135,21 @@ BENCH = {
     4: dict(performed="Yes", year=2025, n=31, mx=0.155, q3=0.09, med=0.068, q1=0.045, mn=0.012, years="2022-2024", adj="Yes"),
     5: dict(performed="Yes", year=2024, n=15, mx=0.21, q3=0.12, med=0.085, q1=0.06, mn=0.02, years="2021-2023", adj="No"),
     6: dict(performed="No"),
+    7: dict(performed="Yes", year=2025, n=20, mx=0.13, q3=0.075, med=0.05, q1=0.035, mn=0.01, years="2022-2024", adj="No"),
 }
 
 
 def build_cells():
     ic = DATA["ic"]
-    for start, name, attrs, lines in IC:
+    for k, (start, name, attrs, lines) in enumerate(IC, 1):
         ic[f"C{start}"] = name
+        if k > 1:
+            ic[f"B{start}"] = k  # uitkomst van IF($G$14>=k,k,"")
         for col, v in attrs.items():
             ic[f"{col}{start}"] = v
-        for i in range(0, 20):
+        for i, (s, b, cur, amt) in enumerate(lines):
             r = start + i
-            if i < len(lines):
-                s, b, cur, amt = lines[i]
-                ic[f"E{r}"], ic[f"G{r}"], ic[f"I{r}"], ic[f"K{r}"] = s, b, cur, ("plain", amt)
-            elif start == 25 and r <= 27:
-                for c in "EGIK":
-                    ic[f"{c}{r}"] = CLEAR
+            ic[f"E{r}"], ic[f"G{r}"], ic[f"I{r}"], ic[f"K{r}"] = s, b, cur, ("plain", amt)
     ft = DATA["ft"]
     for start, letter, catname, lines in FT:
         ft[f"C{start}"] = catname
@@ -157,7 +160,7 @@ def build_cells():
             for col, v in line.items():
                 ft[f"{col}{r}"] = serial(v) if isinstance(v, date) else v
     bm = DATA["bm"]
-    for k in range(1, 7):
+    for k in range(1, len(IC) + 1):
         s = 13 + 29 * (k - 1)
         name = IC[k - 1][1]
         bm[f"B{s + 1}"] = k

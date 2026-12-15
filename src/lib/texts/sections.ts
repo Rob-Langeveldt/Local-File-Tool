@@ -293,6 +293,11 @@ export function languageWarning(code: string | null): string | undefined {
     : `Taal: ${name}: ${l.text}`;
 }
 
+/** Keuze "Other" in de keuzelijst van de sheet. */
+const isOtherChoice = (name: string) => /^(other|overig)$/i.test(name.trim());
+const otherLabel = (name: string | null | undefined) =>
+  name && !isOtherChoice(name) ? `Voor ${name.trim()}` : 'Land "Other" gekozen';
+
 function legalBasis(data: ClientData | null): SectionDef {
   const code = data?.country === undefined ? "nl" : countryCode(data.country);
   const own = code && TEMPLATE_BY_KEY.has(`rule.legal_basis.${code}`) ? code : "other";
@@ -300,13 +305,13 @@ function legalBasis(data: ClientData | null): SectionDef {
     code === null
       ? "Het land is niet ingevuld in de client data sheet; de algemene OECD-tekst wordt gebruikt."
       : own === "other"
-        ? `Voor ${countryName(code)} is nog geen landspecifieke wettekst; de algemene OECD-tekst wordt gebruikt. Vul de lokale wet- en regelgeving aan.`
+        ? `${otherLabel(data?.country)}: er is geen landspecifieke wettekst; de algemene tekst wordt gebruikt. Vul het land en de lokale wet- en regelgeving aan.`
         : code && LOCAL_FILE_THRESHOLDS[code]
           ? `${LOCAL_FILE_THRESHOLDS[code]} Beoordeel per dossier of de tekst in 1.2 ("aim to meet") past.`
           : undefined;
   const language =
     own === "other" && code
-      ? `Taal: controleer of de Local File in ${countryName(code)} in het Engels mag worden aangeleverd.`
+      ? `Taal: controleer of de Local File in dit land in het Engels mag worden aangeleverd.`
       : languageWarning(code);
   const warning = [basisWarning, language].filter(Boolean).join(" ") || undefined;
   return { key: "r.ch1.legal_basis", title: "1.2 Wettelijke grondslag (afhankelijk van het land)", kind: "R", templateKey: `rule.legal_basis.${own}`, basis: own, warning };
@@ -417,7 +422,8 @@ export function placeholderValues(data: ClientData | null, fiscalYear: number): 
   if (data?.groupName) out.groep = data.groupName;
   const code = data?.country === undefined ? "nl" : countryCode(data?.country);
   if (code && code !== "other") out.land = countryName(code);
-  else if (data?.country) out.land = data.country;
+  else if (data?.country && !isOtherChoice(data.country)) out.land = data.country;
+  else if (code === "other") out.land = "the relevant jurisdiction";
   return out;
 }
 
