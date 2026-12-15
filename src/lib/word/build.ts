@@ -119,11 +119,11 @@ const NIL = 'w:val="nil"';
 /** Na een "/" mag Word de regel afbreken (zero-width space), zodat woorden niet midden in worden afgekapt. */
 const breakable = (t: string) => t.replace(/\//g, "/\u200b");
 
-type CellOpts = { fill?: string; head?: boolean; bold?: boolean; right?: boolean; span?: number; borders?: string; color?: string; indent?: number; sz?: number };
+type CellOpts = { fill?: string; head?: boolean; bold?: boolean; right?: boolean; center?: boolean; span?: number; borders?: string; color?: string; indent?: number; sz?: number };
 
 function cell(doc: Doc, width: number, content: CellContent, o: CellOpts = {}): string {
   const color = o.color ?? (o.fill ? "FFFFFF" : o.head ? PETROL_DARK : "000000");
-  const pPr = `<w:spacing w:before="20" w:after="20" w:line="240" w:lineRule="auto"/>${o.indent ? `<w:ind w:left="${o.indent}"/>` : ""}${o.right ? '<w:jc w:val="right"/>' : ""}`;
+  const pPr = `<w:spacing w:before="20" w:after="20" w:line="240" w:lineRule="auto"/>${o.indent ? `<w:ind w:left="${o.indent}"/>` : ""}${o.right ? '<w:jc w:val="right"/>' : o.center ? '<w:jc w:val="center"/>' : ""}`;
   const runOpts: RunOpts = { b: !!o.fill || o.head || o.bold, color, sz: o.sz ?? 18 };
   const body =
     typeof content === "string"
@@ -188,11 +188,12 @@ function captionOrGap(caption?: string) {
     : para('<w:spacing w:before="0" w:after="160"/>', "");
 }
 
-type TableSpec = { title?: string; head: string[]; rows: CellContent[][]; numeric?: number[]; boldRows?: number[]; spacerRows?: number[]; caption?: string; fillHead?: boolean };
+type TableSpec = { title?: string; head: string[]; rows: CellContent[][]; numeric?: number[]; boldRows?: number[]; spacerRows?: number[]; caption?: string; fillHead?: boolean; widths?: number[]; center?: number[] };
 
 function table(doc: Doc, t: TableSpec): string {
   const cols = Math.max(t.head.length, ...t.rows.map((r) => r.length), 1);
-  const w = widths({ ...t, rows: t.rows.filter((_, i) => !(t.spacerRows ?? []).includes(i)) }, cols);
+  const w = t.widths ?? widths({ ...t, rows: t.rows.filter((_, i) => !(t.spacerRows ?? []).includes(i)) }, cols);
+  const center = new Set(t.center ?? []);
   const num = new Set(t.numeric ?? []);
   const bold = new Set(t.boldRows ?? []);
   const spacer = new Set(t.spacerRows ?? []);
@@ -204,7 +205,7 @@ function table(doc: Doc, t: TableSpec): string {
       rows.push(tr(Array.from({ length: cols }, (_, i) => cell(doc, w[i], "")).join(""), false, 160));
       return;
     }
-    rows.push(tr(Array.from({ length: cols }, (_, i) => cell(doc, w[i], r[i] ?? "", { bold: bold.has(ri), right: num.has(i) })).join("")));
+    rows.push(tr(Array.from({ length: cols }, (_, i) => cell(doc, w[i], r[i] ?? "", { bold: bold.has(ri), right: num.has(i), center: center.has(i) })).join("")));
   });
   return `<w:tbl>${TBL_PR()}<w:tblGrid>${w.map((x) => `<w:gridCol w:w="${x}"/>`).join("")}</w:tblGrid>${rows.join("")}</w:tbl>` + captionOrGap(t.caption);
 }
@@ -300,9 +301,9 @@ function considerationsTable(doc: Doc, input: BuildInput, group: SectionGroup, v
     if (!def) continue;
     const selected = r.row === set || (set.endsWith("_cup") && r.row === "cup") || (set === "cplm" && r.row === "cplm");
     if (selected) bold.push(rows.length);
-    rows.push([selected ? "Selected" : "", r.label, fillPlaceholders(input.docFor(def), { ...values, ...(def.values ?? {}) })]);
+    rows.push([selected ? "\u2713" : "", r.label, fillPlaceholders(input.docFor(def), { ...values, ...(def.values ?? {}) })]);
   }
-  return table(doc, { title: `Considerations transfer pricing methods: ${ic.name ?? `transaction ${ic.number}`}`, head: ["Selected method", "TP method", "Consideration"], rows, boldRows: bold });
+  return table(doc, { title: `Considerations transfer pricing methods: ${ic.name ?? `transaction ${ic.number}`}`, head: ["Selected", "TP method", "Consideration"], rows, boldRows: bold, widths: [900, 1300, TEXT_WIDTH - 2200], center: [0] });
 }
 
 function sectionXml(doc: Doc, input: BuildInput, group: SectionGroup, def: SectionDef): string {

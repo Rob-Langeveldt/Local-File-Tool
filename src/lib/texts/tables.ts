@@ -150,7 +150,7 @@ function entities(d: ClientData): TableModel {
 function workforce(d: ClientData): TableModel {
   const rows = d.headcount.map((h) => [h.department, amount(h.fte)]);
   rows.push(["Total", amount(d.headcountTotal ?? d.headcount.reduce((a, h) => a + (h.fte ?? 0), 0))]);
-  return { title: "Headcount as per year end", head: ["Department", "FTE"], rows, boldRows: [rows.length - 1], numeric: [1], caption: "Figure 2: local headcount/workforce" };
+  return { title: "Headcount as per year end", head: ["Department", "FTE"], rows, boldRows: [rows.length - 1], numeric: [1] };
 }
 
 function competitors(d: ClientData): TableModel {
@@ -185,11 +185,8 @@ export function icBenchmark(d: ClientData, t: IcTransaction): TableModel {
   ];
   const spacerRows = [rows.length];
   rows.push(["", ""]);
-  if (b.maximum !== null) {
-    rows.push(["Maximum", percent(b.maximum)]);
-    spacerRows.push(rows.length);
-    rows.push(["", ""]);
-  }
+  // Witregel alleen onder Number of Companies (Rob, 15 dec: niet onder Maximum)
+  if (b.maximum !== null) rows.push(["Maximum", percent(b.maximum)]);
   rows.push(["75th - Percentile", percent(b.upperQuartile)], ["Median", percent(b.median)], ["25th - Percentile", percent(b.lowerQuartile)]);
   if (b.minimum !== null) rows.push(["Minimum", percent(b.minimum)]);
   return { title: `Interquartile range: ${s(t.name)} (${s(t.tpMethod)})`, head: ["", "Weighted Average"], rows, numeric: [1], spacerRows };
