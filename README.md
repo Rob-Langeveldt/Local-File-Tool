@@ -144,4 +144,5 @@ Gebruik `auth_stub.sql` nooit in Supabase zelf.
 - Voetnoten in teksten: `[^tekst]` in de standaardteksten, knop **Voetnoot** in de editor.
 - Afbeeldingen uit tabblad Charts worden bij de import bewaard (kolom `charts`, migratie `20261215090000_chart_images.sql`) en gaan mee met roll-forward. Vormen en SmartArt kunnen niet worden overgenomen.
 - Basissjabloon opnieuw afleiden na een wijziging van het Word-sjabloon: `python3 -I scripts/make_word_skeleton.py <sjabloon.docx> src/lib/word/skeleton`.
+  Let op: daarna het Borgen-logo opnieuw aanbrengen. Op 15 dec is in `media/image1.png` het oude woordmerk wit gemaakt (x 55–279, y 0–54 px), is `media/logo_borgen.png` toegevoegd (rel `rIdLogoBorgen`) en staat in `cover.xml` een zwevende afbeelding over die plek.
 - Test: `npx vitest run src/lib/word` (met `WORD_DUMMY=<dummy.xlsx>` wordt ook het dummybestand opgebouwd).

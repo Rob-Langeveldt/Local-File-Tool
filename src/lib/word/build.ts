@@ -510,7 +510,7 @@ export async function buildDocx(input: BuildInput): Promise<Uint8Array> {
   add("word/numbering.xml", numbering);
   add("word/_rels/document.xml.rels", rels);
   add("word/styles.xml", withTocStyles(await readText("word/styles.xml")));
-  for (const p of ["word/settings.xml", "word/webSettings.xml", "word/fontTable.xml", "word/theme/theme1.xml", "word/footer1.xml", "word/_rels/footer1.xml.rels", "word/endnotes.xml", "word/media/image1.png", "word/media/image2.png", "word/media/image40.png"]) {
+  for (const p of ["word/settings.xml", "word/webSettings.xml", "word/fontTable.xml", "word/theme/theme1.xml", "word/footer1.xml", "word/_rels/footer1.xml.rels", "word/endnotes.xml", "word/media/image1.png", "word/media/image2.png", "word/media/image40.png", "word/media/logo_borgen.png"]) {
     add(p, await read(p));
   }
   for (const r of doc.rels) add(`word/${r.target}`, r.data);
