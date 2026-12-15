@@ -53,6 +53,39 @@ describe("Word-generatie", () => {
     if (process.env.WORD_OUT) await writeFile(process.env.WORD_OUT, bytes);
   });
 
+  it("inhoudsopgave heeft altijd paginanummers (oplopend, vanaf pagina 3)", async () => {
+    const { zip } = await build(await buildFixture());
+    const xml = await zip.file("word/document.xml")!.async("string");
+    expect(xml).not.toContain("%%PG:");
+    const pages = [...xml.matchAll(/PAGEREF _TocLF\d+ \\h <\/w:instrText>[\s\S]*?<w:t>([^<]*)<\/w:t>/g)].map((m) => m[1]);
+    expect(pages.length).toBeGreaterThan(20);
+    for (const p of pages) expect(p).toMatch(/^\d+$/);
+    const n = pages.map(Number);
+    expect(n[0]).toBeGreaterThanOrEqual(3);
+    for (let i = 1; i < n.length; i++) expect(n[i]).toBeGreaterThanOrEqual(n[i - 1]);
+  });
+
+  /**
+   * Regressiecheck tabelopmaak (Rob, 15 dec): de opmaak van alle tabellen is
+   * goedgekeurd en mag niet ongemerkt veranderen door wijzigingen elders. De
+   * vingerafdruk bevat alleen opmaak (tabel-, rij-, cel-, alinea- en
+   * tekenopmaak), geen inhoud. Verandert de opmaak bewust, werk dan de
+   * snapshot bij met: npx vitest run -u src/lib/word (en meld het aan Rob).
+   */
+  it("tabelopmaak blijft gelijk aan de goedgekeurde versie", async () => {
+    const { zip } = await build(await buildFixture());
+    const xml = await zip.file("word/document.xml")!.async("string");
+    const tables = xml.match(/<w:tbl>[\s\S]*?<\/w:tbl>/g) ?? [];
+    const fingerprint = tables.map((t) =>
+      t
+        .replace(/<w:t(?:\s[^>]*)?>[^<]*<\/w:t>/g, "<w:t/>")
+        .replace(/<w:bookmark(Start|End)[^>]*\/>/g, "")
+        .replace(/<w:footnoteReference w:id="\d+"\/>/g, "<w:footnoteReference/>"),
+    );
+    expect(fingerprint.length).toBeGreaterThan(10);
+    expect(fingerprint).toMatchSnapshot();
+  });
+
   it.runIf(process.env.WORD_DUMMY)("bouwt het dummybestand", async () => {
     const { bytes } = await build(await readFile(process.env.WORD_DUMMY!));
     await writeFile(process.env.WORD_DUMMY_OUT ?? "/tmp/dummy-local-file.docx", bytes);

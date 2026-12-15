@@ -8,7 +8,8 @@ import type { SectionDef, SectionGroup } from "@/lib/texts/sections";
 import { abbreviationTable, buildTable, type TableModel } from "@/lib/texts/tables";
 import { methodRows, ruleSetFor } from "@/lib/texts/methods";
 import { APPENDICES, headingFor } from "./outline";
-import { BODY_PPR, esc, heading, HEADING_ABSTRACT, HEADING_NUM, para, PETROL_DARK, rPr, run, subheading, type RunOpts } from "./xml";
+import { estimateBookmarkPages } from "./paginate";
+import { BODY_PPR, esc, heading, HEADING_ABSTRACT, HEADING_NUM, para, PETROL_DARK, run, subheading, type RunOpts } from "./xml";
 
 export type ChartImage = { kind: "legal" | "organisational"; mime: string; data: Uint8Array; width: number; height: number };
 
@@ -324,13 +325,18 @@ const TOC_TITLE = () =>
   para('<w:keepNext/><w:spacing w:after="500" w:line="240" w:lineRule="auto"/>', run("Table of Contents", { b: true, color: "008080", sz: 46 }));
 
 /**
- * Inhoudsopgave, vooraf gevuld met alle koppen (nummer, tekst, verwijzing). Word
- * werkt de paginanummers bij het openen bij (updateFields). Omdat de inhoudsopgave
+ * Inhoudsopgave, vooraf gevuld met alle koppen (nummer, tekst, verwijzing) en met
+ * geschatte paginanummers (paginate.ts), zodat er altijd nummers staan, ook als
+ * Word de velden niet bijwerkt (bv. beveiligde weergave). Het TOC-veld is als
+ * "dirty" gemarkeerd zodat Word het bij openen opnieuw opbouwt met exacte nummers. Omdat de inhoudsopgave
  * al zijn definitieve lengte heeft, verschuift de rest van het document daarbij
  * niet meer en kloppen de nummers in één keer. Een lege inhoudsopgave groeide eerst
  * van één regel naar enkele pagina's, waardoor alle nummers daarna één of meer
  * pagina's te laag waren.
  */
+/** Het voorblad (vast uit het sjabloon) beslaat twee pagina's; de inhoudsopgave begint op pagina 3. */
+const TOC_FIRST_PAGE = 3;
+
 export function tocWithEntries(body: string[], from: number): string {
   const counters = [0, 0, 0];
   const entries: string[] = [];
@@ -360,14 +366,14 @@ export function tocWithEntries(body: string[], from: number): string {
           (num ? `<w:r><w:rPr><w:noProof/></w:rPr><w:t>${num}</w:t></w:r><w:r><w:rPr><w:noProof/></w:rPr><w:tab/></w:r>` : "") +
           `<w:r><w:rPr><w:noProof/></w:rPr><w:t xml:space="preserve">${text}</w:t></w:r><w:r><w:rPr><w:noProof/><w:webHidden/></w:rPr><w:tab/></w:r>` +
           `<w:r><w:rPr><w:noProof/><w:webHidden/></w:rPr><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:rPr><w:noProof/><w:webHidden/></w:rPr><w:instrText xml:space="preserve"> PAGEREF ${name} \\h </w:instrText></w:r>` +
-          `<w:r><w:rPr><w:noProof/><w:webHidden/></w:rPr><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:rPr><w:noProof/><w:webHidden/></w:rPr><w:t>-</w:t></w:r><w:r><w:rPr><w:noProof/><w:webHidden/></w:rPr><w:fldChar w:fldCharType="end"/></w:r>` +
+          `<w:r><w:rPr><w:noProof/><w:webHidden/></w:rPr><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:rPr><w:noProof/><w:webHidden/></w:rPr><w:t>%%PG:${name}%%</w:t></w:r><w:r><w:rPr><w:noProof/><w:webHidden/></w:rPr><w:fldChar w:fldCharType="end"/></w:r>` +
           `</w:hyperlink></w:p>`,
       );
       return p.replace(/(<\/w:pPr>)/, `$1<w:bookmarkStart w:id="${id}" w:name="${name}"/>`).replace(/<\/w:p>$/, `<w:bookmarkEnd w:id="${id}"/></w:p>`);
     });
   }
   const begin =
-    '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> TOC \\o "1-3" \\h \\z \\u </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>';
+    '<w:r><w:fldChar w:fldCharType="begin" w:dirty="true"/></w:r><w:r><w:instrText xml:space="preserve"> TOC \\o "1-3" \\h \\z \\u </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>';
   const end = '<w:p><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>';
   if (!entries.length) return TOC_TITLE() + `<w:p>${begin}<w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>`;
   entries[0] = entries[0].replace("%%TOC_BEGIN%%", begin);
@@ -467,6 +473,9 @@ export async function buildDocx(input: BuildInput): Promise<Uint8Array> {
   const open = await readText("word/document-open.xml");
   const sect = await readText("word/sectPr.xml");
   body[tocAt] = tocWithEntries(body, tocAt + 1);
+  // Paginanummers in de inhoudsopgave vooraf invullen met een schatting; Word zet bij bijwerken de exacte nummers
+  const estimated = estimateBookmarkPages(body.slice(tocAt).join(""), TOC_FIRST_PAGE);
+  body[tocAt] = body[tocAt].replace(/%%PG:([^%]+)%%/g, (_, name: string) => String(estimated.get(name) ?? ""));
   const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n${open}<w:body>${body.join("")}${sect}</w:body></w:document>`;
 
   // Voetnoten, nummering en relaties aanvullen
