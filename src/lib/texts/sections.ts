@@ -11,42 +11,14 @@
 import type { ClientData, FinancialTransaction, IcTransaction } from "@/lib/import/schema";
 import { methodRows, ruleSetFor, RULE_SET_LABEL } from "./methods";
 import { TEMPLATE_BY_KEY } from "./defaults";
+import type { TableRef } from "./tables";
 
-export type SectionKind = "S" | "R" | "H";
-export type AutoPart =
-  | "ic_overview"
-  | "ic_summary"
-  | "entities"
-  | "legal_chart"
-  | "workforce"
-  | "org_chart"
-  | "competitors"
-  | "volumes"
-  | "policies"
-  | "ic_policy"
-  | "benchmark"
-  | "ft_terms"
-  | "statements";
-
-export const AUTO_LABEL: Record<AutoPart, string> = {
-  ic_overview: "Tabel transacties en partijen",
-  ic_summary: "Tabel volumes en beleid per transactie",
-  entities: "Tabel entiteiten met afkortingen",
-  legal_chart: "Juridische structuur (afbeelding uit tabblad Charts)",
-  workforce: "Tabel FTE per afdeling",
-  org_chart: "Organogram (afbeelding uit tabblad Charts)",
-  competitors: "Tabel concurrenten",
-  volumes: "Tabel volumes per transactie",
-  policies: "Tabel methoden en beleid per transactie",
-  ic_policy: "Tabel karakterisering, methode, PLI, beleid en tested party",
-  benchmark: "Benchmarktabel (aantal, kwartielen, jaren)",
-  ft_terms: "Tabel voorwaarden (hoofdsom, rente, looptijd, rating, zekerheid)",
-  statements: "Tabel jaarcijfers",
-};
+export type SectionKind = "S" | "R" | "H" | "A";
 
 export type SectionDef = {
   key: string;
   title: string;
+  /** S standaardtekst, R regeltekst, H handmatig, A alleen tabel(len) uit de sheet. */
   kind: SectionKind;
   /** S en R: welke bibliotheektekst. */
   templateKey?: string;
@@ -54,9 +26,14 @@ export type SectionDef = {
   basis?: string;
   /** H: schrijfwijzer. */
   guidance?: string;
+  /** H: blijft in Word weg als er geen tekst is. */
+  optional?: boolean;
   /** Tabblad General: vraagnummers die bij deze sectie horen. */
   general?: number[];
-  auto?: AutoPart[];
+  /** Tabellen en organogrammen uit de sheet, op de plek waar ze in het Word-sjabloon staan. */
+  tables?: TableRef[];
+  /** Tabellen staan in het sjabloon vóór de tekst in plaats van erna. */
+  tablesFirst?: boolean;
   /** Melding bij deze sectie (bijvoorbeeld: geen regeltekst voor deze methode). */
   warning?: string;
   /** Extra invulvelden (transactienaam en -nummer). */
@@ -76,14 +53,22 @@ const H = (key: string, title: string, guidance: string, extra: Partial<SectionD
 
 const yes = (v: string | null | undefined) => !!v && /^y(es)?$|^ja$/i.test(v.trim());
 
+/** Waarschuwing als de standaardtekst "geen ..." niet past bij het antwoord in tabblad General. */
+function contradicts(data: ClientData | null, q: number, what: string): string | undefined {
+  const g = data?.general.find((x) => x.number === q);
+  return yes(g?.answer) ? `In tabblad General is vraag ${q} met Yes beantwoord, maar deze standaardtekst zegt dat er ${what}. Pas de tekst aan.` : undefined;
+}
+
 function icSections(data: ClientData, t: IcTransaction): SectionDef[] {
   const p = `ic:${t.key}`;
   const values = { transactie: t.name ?? `Transaction ${t.number}`, transactienummer: String(t.number) };
   const v = { values };
+  const ic = t.key;
   const out: SectionDef[] = [
-    H(`${p}.description`, "Omschrijving van de transactie", "Beschrijf wat er wordt geleverd of verricht, tussen welke partijen, de contractuele basis en (indien van toepassing) hoe de kosten worden doorbelast. Vermeld wijzigingen ten opzichte van vorig jaar.", v),
-    H(`${p}.policy`, "Karakterisering en TP-beleid (toelichting)", "Licht de karakterisering van beide partijen en het toegepaste beleid toe. De tabel met karakterisering, methode, PLI, beleid en tested party komt automatisch uit de sheet.", { ...v, auto: ["ic_policy"] }),
-    S("std.ic.method_intro", { key: `${p}.method_intro`, ...v }),
+    H(`${p}.description`, "Description and characterization", "Beschrijf wat er wordt geleverd of verricht, tussen welke partijen en op welke contractuele basis. Vermeld wijzigingen ten opzichte van vorig jaar.", v),
+    H(`${p}.cost_recharge`, "Cost recharge and allocation", "Beschrijf hoe de kosten worden bepaald en doorbelast (directe/indirecte toerekening, verdeelsleutel, pass-through kosten). Laat leeg als dit niet van toepassing is.", { ...v, optional: true }),
+    H(`${p}.policy`, "Transfer pricing policy", "Beschrijf het toegepaste beleid (bijvoorbeeld kostprijs plus een opslag gelijk aan de mediaan van de benchmark). De karakteriseringstabel komt automatisch uit de sheet.", { ...v, tables: [{ kind: "ic_characterisation", ic }] }),
+    S("std.ic.method_intro", { key: `${p}.method_intro`, title: "Transfer Pricing Method selection", ...v, tables: [{ kind: "ic_method_summary", ic }] }),
     S("std.ic.tested_party", { key: `${p}.tested_party`, ...v }),
   ];
 
@@ -92,7 +77,7 @@ function icSections(data: ClientData, t: IcTransaction): SectionDef[] {
     for (const r of methodRows(set)) {
       out.push({
         key: `${p}.method.${r.row}`,
-        title: `Overweging ${r.label} (methode in sheet: ${RULE_SET_LABEL[set]})`,
+        title: `Overwegingentabel, rij ${r.label} (methode in sheet: ${RULE_SET_LABEL[set]})`,
         kind: "R",
         templateKey: r.templateKey,
         basis: set,
@@ -107,23 +92,26 @@ function icSections(data: ClientData, t: IcTransaction): SectionDef[] {
   }
 
   const bench = data.benchmarks.find((b) => b.transactionNumber === t.number && yes(b.performed));
-  if (yes(t.hasBenchmark) || bench) {
-    out.push(S("std.ic.economic_intro", { key: `${p}.economic_intro`, ...v, auto: ["benchmark"] }));
-    if (!bench) out[out.length - 1].warning = "In de sheet staat dat er een benchmark is, maar in het tabblad met benchmarks is die niet als uitgevoerd ingevuld.";
-    out.push(S("std.ic.multiyear", { key: `${p}.multiyear`, ...v }));
-    const adj = yes(bench?.comparabilityAdjustments) ? "yes" : "no";
+  out.push(S("std.ic.economic_intro", { key: `${p}.economic_intro`, title: "Economic Analysis", ...v }));
+  out.push(H(`${p}.economic`, "Economic Analysis (toelichting)", "Licht de benchmark toe: de activiteiten van de tested party, de zoekstrategie en de gebruikte winstindicator (bijvoorbeeld Mark-up = Operating profit / (Personnel costs + Operating costs)). De benchmarktabel komt automatisch uit de sheet; zonder benchmark staat daar de standaardtekst over marktconforme praktijk.", {
+    ...v,
+    tables: [{ kind: "ic_benchmark", ic }],
+    warning: yes(t.hasBenchmark) && !bench ? "In de sheet staat dat er een benchmark is, maar in het tabblad met benchmarks is die niet als uitgevoerd ingevuld." : undefined,
+  }));
+  if (bench) {
+    out.push(S("std.ic.multiyear", { key: `${p}.multiyear`, title: "Multi-year analysis", ...v }));
+    const adj = yes(bench.comparabilityAdjustments) ? "yes" : "no";
     out.push({
       key: `${p}.adjustments`,
-      title: `Vergelijkbaarheidsaanpassingen (${adj === "yes" ? "wel" : "niet"} toegepast volgens de sheet)`,
+      title: `Comparability Adjustments (${adj === "yes" ? "wel" : "niet"} toegepast volgens de sheet)`,
       kind: "R",
       templateKey: `rule.ic.adjustments.${adj}`,
       basis: adj,
       values,
     });
-  } else {
-    out.push(H(`${p}.economic`, "Economische analyse", "Er is volgens de sheet geen benchmark. Onderbouw hier waarom de vergoeding zakelijk is (bijvoorbeeld interne vergelijking, safe harbour voor laagwaardige diensten of een eerdere studie).", v));
   }
-  out.push(H(`${p}.conclusion`, "Conclusie", "Concludeer of de vergoeding binnen de zakelijke bandbreedte valt en noem zo nodig de uitkomst ten opzichte van de mediaan.", v));
+  out.push(H(`${p}.corroborative`, "Corroborative analysis", "Optioneel: een aanvullende onderbouwing (bijvoorbeeld een vergelijking met brancheonderzoek). Blijft in Word weg als je niets invult.", { ...v, optional: true }));
+  out.push(S("std.ic.conclusion", { key: `${p}.conclusion`, title: "Conclusion", ...v }));
   return out;
 }
 
@@ -133,26 +121,31 @@ function ftSections(t: FinancialTransaction): SectionDef[] {
   const values = { transactie: name || t.code, transactienummer: t.code };
   const v = { values };
   const out: SectionDef[] = [
-    S("std.ft.terms_intro", { key: `${p}.terms_intro`, ...v, auto: ["ft_terms"] }),
-    H(`${p}.description`, "Achtergrond en doel", "Beschrijf het doel van de financiering, de rol van verstrekker en ontvanger en eventuele bijzondere voorwaarden.", v),
+    H(`${p}.description`, "Achtergrond van de financiering", "Beschrijf waarom de financiering is verstrekt, hoe de groep investeringen financiert (mix van eigen en vreemd vermogen, senior/junior) en welke lening in deze paragraaf wordt geanalyseerd.", v),
+    S("std.ft.terms_intro", { key: `${p}.terms_intro`, ...v, tables: [{ kind: "ft_terms", ft: t.key }] }),
   ];
   const set = ruleSetFor(t.tpMethod);
   if (set === "internal_cup" || set === "external_cup" || /cup/i.test(t.tpMethod ?? "")) {
-    out.push(S("std.ft.method_cup", { key: `${p}.method`, ...v }));
+    out.push(S("std.ft.method_cup", { key: `${p}.method`, title: "Transfer Pricing Method selection", ...v }));
   } else {
-    out.push(H(`${p}.method`, "Methodekeuze", "Voor deze methode bestaat geen standaardtekst bij financiële transacties. Beschrijf de gekozen methode en waarom.", {
+    out.push(H(`${p}.method`, "Transfer Pricing Method selection", "Voor deze methode bestaat geen standaardtekst bij financiële transacties. Beschrijf de gekozen methode en waarom.", {
       ...v,
       warning: `Methode in de sheet: ${t.tpMethod ?? "niet ingevuld"}. Alleen voor CUP is een standaardtekst beschikbaar.`,
     }));
   }
-  if (yes(t.hasBenchmark)) out.push(S("std.ft.economic_intro", { key: `${p}.economic_intro`, ...v }));
-  else out.push(H(`${p}.economic`, "Economische analyse", "Er is volgens de sheet geen benchmark. Onderbouw de rente of vergoeding op een andere manier.", v));
-  out.push(S("std.ft.conclusion", { key: `${p}.conclusion`, ...v }));
+  if (yes(t.hasBenchmark)) out.push(S("std.ft.economic_intro", { key: `${p}.economic_intro`, title: "Economic Analysis", ...v }));
+  else out.push(H(`${p}.economic`, "Economic Analysis", "Er is volgens de sheet geen benchmark. Onderbouw de rente of vergoeding op een andere manier.", v));
+  out.push(S("std.ft.conclusion", { key: `${p}.conclusion`, title: "Conclusion", ...v }));
   return out;
 }
 
+/**
+ * Indeling volgens het Word-sjabloon van Borgen: per hoofdstuk de vaste tekst,
+ * met de tabellen uit de client data sheet op dezelfde plek als in het sjabloon.
+ */
 export function buildSections(data: ClientData | null): SectionGroup[] {
   const groups: SectionGroup[] = [
+    { id: "front", title: "Abbreviations", sections: [{ key: "a.abbreviations", title: "Abbreviations", kind: "A", tables: [{ kind: "abbreviations" }] }] },
     { id: "ch1", title: "1 Objectives and Scope", sections: [S("std.ch1.objectives"), S("std.ch1.masterfile"), S("std.ch1.localfile")] },
     {
       id: "ch2",
@@ -160,26 +153,28 @@ export function buildSections(data: ClientData | null): SectionGroup[] {
       sections: [
         S("std.ch2.intro"),
         H("h.ch2.background", "2.1 Company background", "Korte achtergrond van de groep en de lokale entiteit(en): ontstaan, activiteiten, markten en belangrijke ontwikkelingen in het boekjaar."),
-        S("std.ch2.transactions_intro", { auto: ["ic_overview"] }),
+        S("std.ch2.transactions_intro", { tables: [{ kind: "ic_summary" }, { kind: "ft_summary" }] }),
         H("h.ch2.fa_summary", "2.3 Summary of Functional Analysis", "Vat in enkele alinea's de functionele analyse uit hoofdstuk 4 samen en noem de karakterisering per entiteit."),
-        S("std.ch2.summary_intro", { auto: ["ic_summary"] }),
+        S("std.ch2.summary_intro", { tables: [{ kind: "ic_volumes" }, { kind: "ft_volumes" }] }),
         S("std.ch2.conclusion"),
       ],
     },
     {
       id: "ch3",
-      title: "3 Local Entity",
+      title: "3 Local Entity ({klantnaam})",
       sections: [
         S("std.ch3.intro"),
-        S("std.ch3.entities_intro", { auto: ["entities"] }),
-        H("h.ch3.background", "3.2 Background, history and business activities", "Beschrijf de geschiedenis en de bedrijfsactiviteiten van de lokale entiteit(en). De activiteiten uit de sheet staan hieronder ter referentie."),
-        H("h.ch3.legal_structure", "3.3 Group legal structure", "Licht de juridische structuur toe. Het organogram komt automatisch uit het tabblad Charts.", { auto: ["legal_chart"] }),
-        S("std.ch3.workforce_intro", { auto: ["workforce"] }),
-        S("std.ch3.orgchart_intro", { auto: ["org_chart"] }),
-        H("h.ch3.management", "3.5 Management structure (toelichting)", "Beschrijf aan wie het lokale management rapporteert en in welke landen die personen hun hoofdkantoor hebben."),
-        H("h.ch3.strategy", "3.6 Business strategies", "Beschrijf de bedrijfsstrategie van de lokale entiteit en wijzigingen ten opzichte van vorig jaar."),
-        H("h.ch3.restructurings", "3.7 Business restructurings and intangible transfers", "Beschrijf herstructureringen en overdrachten van immateriële activa in of rond het boekjaar. Gebruik de antwoorden uit het tabblad General hiernaast; die gaan niet automatisch het rapport in.", { general: [1, 2] }),
-        S("std.ch3.competitors_intro", { auto: ["competitors"] }),
+        S("std.ch3.entities_intro", { tables: [{ kind: "entities" }] }),
+        H("h.ch3.background", "3.2 Background and history", "Beschrijf de entiteit(en): rechtsvorm, vestiging, aandeelhouder en doel. Gebruik zo nodig de subkoppen 3.2.1 History en 3.2.2 Description of business activities."),
+        S("std.ch3.legal_intro", { tables: [{ kind: "legal_chart" }] }),
+        S("std.ch3.workforce_intro", { tables: [{ kind: "workforce" }] }),
+        S("std.ch3.orgchart_intro", { tables: [{ kind: "org_chart" }] }),
+        H("h.ch3.management", "3.5 Local organisation chart (toelichting)", "Beschrijf door wie de lokale activiteiten worden geleid, aan wie het management rapporteert en waar die personen kantoor houden."),
+        H("h.ch3.strategy", "3.6 Description of business strategies", "Beschrijf de bedrijfsstrategie van de lokale entiteit en wijzigingen ten opzichte van vorig jaar."),
+        S("std.ch3.restructurings_intro", { general: [1, 2] }),
+        S("std.ch3.restructurings_none", { general: [1], warning: contradicts(data, 1, "geen herstructureringen waren") }),
+        S("std.ch3.intangibles_none", { general: [2], warning: contradicts(data, 2, "geen immateriële activa zijn overgedragen") }),
+        S("std.ch3.competitors_intro", { tables: [{ kind: "competitors" }] }),
       ],
     },
     {
@@ -187,10 +182,12 @@ export function buildSections(data: ClientData | null): SectionGroup[] {
       title: "4 Functional Analysis",
       sections: [
         S("std.ch4.intro"),
-        H("h.ch4.functions", "4.1 Functions performed", "Beschrijf per bedrijfsproces (bijvoorbeeld inkoop, productie, R&D, marketing, verkoop, management) welke entiteit welke functies uitvoert."),
-        H("h.ch4.assets", "4.2 Assets used", "Beschrijf de materiële en immateriële activa die elke entiteit gebruikt of inbrengt."),
+        S("std.ch4.functions_intro"),
+        H("h.ch4.functions", "4.1 Functions", "Beschrijf per bedrijfsproces (bijvoorbeeld inkoop, productie, R&D, marketing, verkoop, management, financiering) welke entiteit welke functies uitvoert. Gebruik subkoppen per proces."),
+        H("h.ch4.assets_tangible", "4.2.1 Tangible Assets", "Beschrijf de materiële activa die elke entiteit gebruikt of bezit."),
+        H("h.ch4.assets_intangible", "4.2.2 Intangible Assets", "Beschrijf de immateriële activa (merken, knowhow, klantrelaties) en wie die bezit."),
         S("std.ch4.risks_intro"),
-        H("h.ch4.risks", "4.3 Risks assumed (per risico)", "Beschrijf per economisch significant risico (markt, voorraad, krediet, valuta, product) wie het risico beheerst, wie de financiële capaciteit heeft en wie de gevolgen draagt."),
+        H("h.ch4.risks", "4.3 Risks Assumed (per risico)", "Beschrijf per economisch significant risico (markt, voorraad, krediet, valuta, liquiditeit) welke entiteit het beheerst en draagt."),
         H("h.ch4.conclusion", "4.4 Conclusion", "Concludeer de karakterisering per entiteit op basis van functies, activa en risico's."),
       ],
     },
@@ -200,25 +197,25 @@ export function buildSections(data: ClientData | null): SectionGroup[] {
       title: "6 Controlled Transactions",
       sections: [
         S("std.ch6.intro"),
-        S("std.ch6.volumes_intro", { auto: ["volumes"] }),
-        S("std.ch6.policies_intro", { auto: ["policies"], general: [3] }),
+        S("std.ch6.volumes_intro", { tables: [{ kind: "ic_volumes" }, { kind: "ft_volumes" }] }),
+        S("std.ch6.policies_intro", { tables: [{ kind: "ic_summary" }, { kind: "ft_summary" }], general: [3] }),
       ],
     },
   ];
 
   for (const t of data?.icTransactions ?? []) {
-    groups.push({ id: `ic:${t.key}`, title: `6.3.${t.number} ${t.name ?? `Transaction ${t.number}`}`, sections: icSections(data!, t) });
+    groups.push({ id: `ic:${t.key}`, title: `6.3.${t.number} Transaction ${t.number}: ${t.name ?? ""}`.trim(), sections: icSections(data!, t) });
   }
   (data?.financialTransactions ?? []).forEach((t, i) => {
-    groups.push({ id: `ft:${t.key}`, title: `6.4.${i + 1} ${t.code} ${t.categoryName ?? t.category}${t.lender && t.borrower ? ` (${t.lender} → ${t.borrower})` : ""}`, sections: ftSections(t) });
+    groups.push({ id: `ft:${t.key}`, title: `6.4.${i + 1} Financial Transaction ${t.code}: ${t.categoryName ?? t.category}${t.lender && t.borrower ? ` (${t.lender} → ${t.borrower})` : ""}`, sections: ftSections(t) });
   });
 
   groups.push({
     id: "ch7",
     title: "7 Financial Information",
     sections: [
-      S("std.ch7.position_intro", { auto: ["statements"] }),
-      H("h.ch7.tax_position", "7.2 Tax position", "Beschrijf relevante fiscale posities, zoals rulings (APA's) en lopende procedures. Gebruik het antwoord uit het tabblad General hiernaast.", { general: [4] }),
+      S("std.ch7.position_intro", { tables: [{ kind: "statements" }], tablesFirst: true }),
+      S("std.ch7.tax_position", { general: [4], warning: contradicts(data, 4, "geen APA's of rulings zijn") }),
     ],
   });
   return groups;

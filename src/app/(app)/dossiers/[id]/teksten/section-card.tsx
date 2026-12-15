@@ -3,6 +3,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { RichEditor } from "@/components/rich-editor";
 import { RichView } from "@/components/rich-view";
+import { TableView, type TableItem } from "@/components/table-view";
 import { fillPlaceholders, isEmptyDoc, PLACEHOLDERS, type RichDoc } from "@/lib/texts/richtext";
 import type { SectionState, TextStatus } from "@/lib/texts/state";
 import type { GeneralQuestion } from "@/lib/import/schema";
@@ -12,6 +13,7 @@ const KIND = {
   S: { label: "Standaardtekst", cls: "bg-petrol-light text-petrol" },
   R: { label: "Regeltekst", cls: "bg-indigo-50 text-indigo-800" },
   H: { label: "Handmatig", cls: "bg-gray-100 text-gray-700" },
+  A: { label: "Uit de sheet", cls: "bg-amber-50 text-amber-900" },
 } as const;
 
 const STATUS_LABEL: Record<TextStatus, string> = { concept: "Concept", overgenomen: "Overgenomen, te beoordelen", beoordeeld: "Beoordeeld" };
@@ -27,14 +29,14 @@ export function SectionCard({
   values,
   canWrite,
   general,
-  autoLabels,
+  tables,
 }: {
   dossierId: string;
   state: SectionState;
   values: Record<string, string>;
   canWrite: boolean;
   general: GeneralQuestion[];
-  autoLabels: string[];
+  tables: TableItem[];
 }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
@@ -56,10 +58,28 @@ export function SectionCard({
     });
 
   const empty = isEmptyDoc(state.doc);
+  const title = def.title.replace(/\{([a-z_]+)\}/g, (m, k: string) => values[k] ?? m);
+  const tableBlock = tables.length ? (
+    <div className="my-3 flex flex-col gap-3">
+      {tables.map((t, i) => <TableView key={i} item={t} />)}
+    </div>
+  ) : null;
+  if (def.kind === "A") {
+    return (
+      <section id={def.key} className="scroll-mt-4 rounded border border-gray-200 bg-white p-5 shadow-sm">
+        <div className="flex items-start gap-2">
+          <h3 className="mr-auto font-semibold text-antraciet">{title}</h3>
+          <span className={`rounded px-2 py-0.5 text-xs font-semibold ${KIND.A.cls}`}>{KIND.A.label}</span>
+        </div>
+        {tableBlock}
+        <p className="text-xs text-gray-500">Wordt automatisch gevuld uit de client data sheet; hier hoef je niets te doen.</p>
+      </section>
+    );
+  }
   return (
     <section id={def.key} className="scroll-mt-4 rounded border border-gray-200 bg-white p-5 shadow-sm">
       <div className="flex flex-wrap items-start gap-2">
-        <h3 className="mr-auto font-semibold text-antraciet">{def.title}</h3>
+        <h3 className="mr-auto font-semibold text-antraciet">{title}</h3>
         <span className={`rounded px-2 py-0.5 text-xs font-semibold ${KIND[def.kind].cls}`}>{KIND[def.kind].label}</span>
         {canWrite ? (
           <select
@@ -116,6 +136,7 @@ export function SectionCard({
         ))}
       </div>
 
+      {def.tablesFirst ? tableBlock : null}
       <div className="mt-3">
         {editing ? (
           <div className="flex flex-col gap-2">
@@ -172,11 +193,8 @@ export function SectionCard({
             </div>
           </>
         )}
-        {autoLabels.length ? (
-          <p className="mt-3 rounded bg-gray-50 px-3 py-2 text-xs text-gray-600">
-            Hierna volgt automatisch uit de client data sheet: {autoLabels.join("; ")}.
-          </p>
-        ) : null}
+        {!def.tablesFirst ? tableBlock : null}
+        {def.optional && empty ? <p className="text-xs text-gray-500">Optioneel: blijft in Word weg zolang hier geen tekst staat.</p> : null}
         {error ? <p role="alert" className="mt-2 text-sm text-red-700">{error}</p> : null}
       </div>
     </section>

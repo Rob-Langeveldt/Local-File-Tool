@@ -4,7 +4,9 @@ import { getCurrentUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { Alert } from "@/components/ui";
 import { loadDossierTexts } from "@/lib/texts/load";
-import { AUTO_LABEL, placeholderValues } from "@/lib/texts/sections";
+import { placeholderValues, type SectionDef } from "@/lib/texts/sections";
+import { buildTable } from "@/lib/texts/tables";
+import type { TableItem } from "@/components/table-view";
 import { sectionState } from "@/lib/texts/state";
 import { SectionCard } from "./section-card";
 
@@ -40,7 +42,16 @@ export default async function TextsPage({ params, searchParams }: PageProps<"/do
   const selectedId = typeof deel === "string" && states.has(deel) ? deel : texts.groups[0].id;
   const group = texts.groups.find((g) => g.id === selectedId)!;
 
-  const all = [...states.values()].flat();
+  const fill = (t: string) => t.replace(/\{([a-z_]+)\}/g, (m, k: string) => values[k] ?? m);
+  const tablesFor = (d: SectionDef): TableItem[] =>
+    (d.tables ?? []).flatMap((ref): TableItem[] => {
+      if (ref.kind === "legal_chart") return [{ figure: "Juridische structuur: afbeelding uit tabblad Charts van de client data sheet" }];
+      if (ref.kind === "org_chart") return [{ figure: "Organogram: afbeelding uit tabblad Charts van de client data sheet", caption: "Figure 3: local organisational chart" }];
+      const t = texts.data ? buildTable(texts.data, ref) : null;
+      return t ? [{ table: t }] : [];
+    });
+
+  const all = [...states.values()].flat().filter((s) => s.def.kind !== "A");
   const reviewed = all.filter((s) => s.status === "beoordeeld").length;
   const attention = (ss: typeof all) => ss.filter((s) => s.basisChanged || s.newerStandard || s.status === "overgenomen" || !!s.def.warning).length;
 
@@ -74,7 +85,7 @@ export default async function TextsPage({ params, searchParams }: PageProps<"/do
         <nav aria-label="Hoofdstukken" className="md:w-72 md:shrink-0">
           <ul className="flex flex-col gap-0.5 text-sm md:sticky md:top-4">
             {texts.groups.map((g) => {
-              const ss = states.get(g.id)!;
+              const ss = states.get(g.id)!.filter((s) => s.def.kind !== "A");
               const done = ss.filter((s) => s.status === "beoordeeld").length;
               const att = attention(ss);
               const sub = g.id.includes(":");
@@ -85,9 +96,9 @@ export default async function TextsPage({ params, searchParams }: PageProps<"/do
                     aria-current={g.id === selectedId ? "page" : undefined}
                     className={`flex items-center gap-2 rounded px-2 py-1 ${sub ? "pl-5" : ""} ${g.id === selectedId ? "bg-petrol text-white" : "hover:bg-petrol-light"}`}
                   >
-                    <span className="mr-auto truncate" title={g.title}>{g.title}</span>
+                    <span className="mr-auto truncate" title={fill(g.title)}>{fill(g.title)}</span>
                     {att ? <span title="Vraagt aandacht" className="rounded-full bg-amber-400 px-1.5 text-xs text-black">{att}</span> : null}
-                    <span className="text-xs opacity-70">{done}/{ss.length}</span>
+                    {ss.length ? <span className="text-xs opacity-70">{done}/{ss.length}</span> : null}
                   </Link>
                 </li>
               );
@@ -96,7 +107,7 @@ export default async function TextsPage({ params, searchParams }: PageProps<"/do
         </nav>
 
         <div className="flex min-w-0 flex-1 flex-col gap-4">
-          <h2 className="text-xl font-semibold text-petrol">{group.title}</h2>
+          <h2 className="text-xl font-semibold text-petrol">{fill(group.title)}</h2>
           {states.get(group.id)!.map((s) => (
             <SectionCard
               key={`${s.def.key}:${s.version}`}
@@ -105,7 +116,7 @@ export default async function TextsPage({ params, searchParams }: PageProps<"/do
               values={{ ...values, ...(s.def.values ?? {}) }}
               canWrite={canWrite}
               general={(s.def.general ?? []).map((n) => texts.data?.general.find((g) => g.number === n)).filter((g) => !!g)}
-              autoLabels={(s.def.auto ?? []).map((a) => AUTO_LABEL[a])}
+              tables={tablesFor(s.def)}
             />
           ))}
         </div>

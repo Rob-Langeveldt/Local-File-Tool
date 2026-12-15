@@ -36,7 +36,7 @@ function inline(s: string): Inline[] {
 /**
  * Eenvoudige opmaaktaal voor standaardteksten in de code:
  * lege regel = nieuwe alinea, "- " = opsomming, "1. " = genummerd,
- * "### " = subkop, **vet**, *cursief*.
+ * "### " = subkop, "#### " = kleinere subkop, **vet**, *cursief*.
  */
 export function fromMarkup(src: string): RichDoc {
   const blocks: Block[] = [];
@@ -47,6 +47,8 @@ export function fromMarkup(src: string): RichDoc {
       blocks.push({ type: "bulletList", content: lines.map((l) => ({ type: "listItem", content: [{ type: "paragraph", content: inline(l.slice(2)) }] })) });
     } else if (lines.every((l) => /^\d+\.\s/.test(l))) {
       blocks.push({ type: "orderedList", content: lines.map((l) => ({ type: "listItem", content: [{ type: "paragraph", content: inline(l.replace(/^\d+\.\s/, "")) }] })) });
+    } else if (lines.length === 1 && lines[0].startsWith("#### ")) {
+      blocks.push({ type: "heading", attrs: { level: 4 }, content: inline(lines[0].slice(5)) });
     } else if (lines.length === 1 && lines[0].startsWith("### ")) {
       blocks.push({ type: "heading", attrs: { level: 3 }, content: inline(lines[0].slice(4)) });
     } else {

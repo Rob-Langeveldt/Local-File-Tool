@@ -72,10 +72,18 @@ The table below provides a summary of the volumes and policies applied with resp
 This section provides information on {afkorting}. First, background information on {afkorting} is provided. Secondly, a local organisation chart and a description of the management structure of {afkorting} is provided, together with a description of the individuals to whom local management reports and the countries in which such individuals maintain their principal offices. In addition, this section includes a detailed description of the business of {afkorting} and the business strategy as determined and pursued by {afkorting}. Furthermore, an overview is provided of all business restructurings and transfers of intangibles affecting {afkorting}. Finally, information on key competitors is provided.`),
   T("std.ch3.entities_intro", "3 Local entity", "3.1 Local entities (inleiding)", `
 Below is an overview of all entities included and covered by this Local File.`),
+  T("std.ch3.legal_intro", "3 Local entity", "3.3 Group legal structure", `
+For the legal structure we refer to the appendixes.`),
   T("std.ch3.workforce_intro", "3 Local entity", "3.4 Local workforce (inleiding)", `
 An overview of the local workforce is depicted in the table below:`),
   T("std.ch3.orgchart_intro", "3 Local entity", "3.5 Local organisation chart (inleiding)", `
 An overview of the local organisation chart is depicted below:`),
+  T("std.ch3.restructurings_intro", "3 Local entity", "3.7 Business restructurings and intangible transfers (inleiding)", `
+This section provides an overview of the business restructurings and transfers of intangibles which have taken place in the year under review as well as the preceding year.`),
+  T("std.ch3.restructurings_none", "3 Local entity", "3.7.1 Business restructurings", `
+No business restructurings have taken place in the year under review as well as the preceding year.`),
+  T("std.ch3.intangibles_none", "3 Local entity", "3.7.2 Intangible transfers", `
+No intangibles have been transferred in the year under review as well as the preceding year.`),
   T("std.ch3.competitors_intro", "3 Local entity", "3.8 Key competitors (inleiding)", `
 Whether a company operates in a competitive market, its position within that market and how it approaches this market can have an important impact on intercompany pricing. Below an overview of the company's main competitors is given.`),
 
@@ -86,6 +94,8 @@ This section provides a detailed functional analysis of the major business proce
 In order to obtain the information needed to conduct the functional analysis, Borgen used information received from representatives of {afkorting}. In order to thoroughly understand the business of {afkorting}, Borgen interviewed key personnel within the organisation. Based on the information on the contractual arrangements and interviews with key personnel, a functional analysis regarding the major business processes is included in this section.
 
 The functional analysis seeks to identify the economically significant activities performed, assets used or contributed, and risks assumed by the parties to the transactions. The analysis focuses on what the parties actually do and the capabilities they provide. A functional analysis aims to determine how the business activities are organised within a multinational group and to identify the value-added activities in the supply chain. This involves identifying the contribution of each group member in terms of functions performed, risks assumed and (intangible) assets utilised. The outcome of a functional analysis serves as a basis for characterising the contribution of each entity to the intercompany transactions, which is necessary to determine an appropriate transfer pricing method (as described in Section 6).`),
+  T("std.ch4.functions_intro", "4 Functional analysis", "4.1 Functions (inleiding)", `
+This part of the functional analysis provides an overview of the major business processes.`),
   T("std.ch4.risks_intro", "4 Functional analysis", "4.3 Risks assumed (inleiding)", `
 A functional analysis is incomplete unless the material risks assumed by each party have been identified and considered, since the actual assumption of risks would influence the prices and other conditions of transactions between third-party enterprises. Usually, in the open market, the assumption of increased risk would also be compensated by an increase in the expected return, although the actual return may or may not increase depending on the degree to which the risks are actually realised. The level and assumption of risk, therefore, are economically relevant characteristics that can be significant in determining the outcome of a transfer pricing analysis.
 
@@ -114,6 +124,8 @@ Below follows a discussion on the transfer pricing methods in relation to the in
 
 ### 5.2 Comparable Uncontrolled Price ("CUP")
 
+#### 5.2.1 General description
+
 The CUP method compares the price of a controlled transaction, such as that between one company and another, to the price charged in a comparable uncontrolled transaction (between unrelated parties or between an affiliated company and an unrelated party). The CUP method generally provides the most direct and reliable measure of an arm's length price if no differences exist between the comparable uncontrolled transaction and the controlled transaction that would affect the price, or if only minor differences exist and appropriate adjustments can be made.
 
 Most tax authorities acknowledge the use of the CUP method, and if applicable it should be used as the preferred method. Although not specifically mentioned in the Dutch legislation, the applicability and use of the CUP method should be based on the principles from the OECD Guidelines. The OECD Guidelines state that not only must the products or services be similar to compare the prices directly, but also the associated functions and risks, contractual terms, economic conditions and geographic markets must be similar. However, if certain differences between the compared transactions exist, the CUP method remains the most adequate approach in case one of the following conditions is fulfilled:
@@ -126,7 +138,7 @@ Consequently, in such cases, the CUP method is the preferred method, prevailing 
 - Internal CUPs exist when a related party (controlled transaction) buys/sells products from/to an unrelated party (uncontrolled transaction). In this case, assuming that the transfer to an unrelated party is of a similar product and takes place under similar circumstances to the related party transaction, the price set on the uncontrolled transaction should provide evidence of arm's length pricing that can be applied to the controlled transaction.
 - External CUPs exist where it is possible to determine from public sources the prices paid for the transfer of similar products between two unrelated parties. In order for third-party transactions to be considered as external CUPs, one should first look at the comparability of the respective transactions. If the transactions meet the comparability conditions, an in-depth analysis should be made of the prices set and/or margins realised for third-party transactions and the intercompany transactions.
 
-### 5.3 Comparability analysis
+#### 5.2.2 Comparability analysis
 
 A comparability analysis is at the heart of the application of the arm's length principle. Application of the arm's length principle is based on a comparison of the conditions in a controlled transaction with the conditions that would have been made had the parties been independent and undertaking a comparable transaction under comparable circumstances.
 
@@ -138,22 +150,46 @@ There are two key aspects in such an analysis: the first aspect is to identify t
 - The economic circumstances of the parties and of the market in which the parties operate.
 - The business strategies pursued by the parties.
 
-### 5.4 Resale Price Method ("RPM")
+#### Characteristics of property or services
+
+Differences in the specific characteristics of property or services often account, at least in part, for differences in their value in the open market. Comparison of these features may therefore be useful in determining the comparability of controlled and uncontrolled transactions. Characteristics of property that may be important to consider include the physical features of the property, its quality and reliability, the availability and volume of supply, etc. More specifically, it should be examined whether the kinds of products or services have unique characteristics and whether their substance may be dissimilar due to various reasons: size of the product, solidity of the product, solubility, storage characteristics, etc. In the case of the provision of services, the nature and extent of the services; and in the case of intangible property, the form of transaction (e.g. licensing or sale), the type of property (e.g. patent, trademark, or know-how), the duration and degree of protection, and the anticipated benefits from the use of the property may be important characteristics.
+
+#### Functions, risks and assets
+
+In commercial transactions between two independent enterprises, compensation usually will reflect the functions that each enterprise performs (taking into account assets used and risks assumed). In determining whether controlled and uncontrolled transactions are comparable, one has to perform an analysis that seeks to identify and to compare the economically significant activities and responsibilities undertaken by the independent and associated companies. Not only may it be relevant to compare functions performed and assets used, but also to consider the risks assumed by the respective parties.
+
+#### Contractual terms
+
+Where a transaction has been formalised by the associated enterprises through written contractual agreements, those agreements provide the starting point for delineating the transaction between them and how the responsibilities, risks, and anticipated outcomes arising from their interaction were intended to be divided at the time of entering into the contract. The terms of a transaction may also be found in communications between the parties other than a written contract.
+
+If the characteristics of the transaction that are economically relevant are inconsistent with the written contract between the associated enterprises, the actual transaction should generally be delineated for purposes of the transfer pricing analysis in accordance with the characteristics of the transaction reflected in the conduct of the parties. The most prominent differences in contractual terms are normally seen within the purchase/sales volume, credit terms granted, and the economic facts involved. If differences in such are experienced, one could expect that the bargaining power may be lying with e.g. the supplier for the intercompany products and with the buyer for the third-party products. As such, from an economic perspective one might expect that purchase prices of the products obtained intercompany, i.e. from a party that due to its position and the volumes procured has the bargaining power, will be at a higher level than purchase prices of products that were purchased from a smaller (independent) player.
+
+Differences in the contractual terms are also commonly related to the credit terms granted. Ideally, credit terms should be at the same level, in order to achieve comparability. However, concerning this factor it is often possible to adjust for any differences in the credit terms, taking each of the variables into account.
+
+#### Economic circumstances
+
+Arm's length prices may vary across different markets even for transactions involving the same property or services. To achieve sufficient comparability, the OECD Guidelines require that the markets (i.e. the economic conditions), in which the products of independent and associated companies are sold, are comparable, and that differences do not have a material effect on the prices or that appropriate adjustments can be made. Economic circumstances that may be relevant to determining market comparability include the geographic location, the size of the markets, the extent of competition in the markets and the relative competitive positions of the buyers and sellers.
+
+#### Business strategies
+
+Business strategies would take into account many aspects of an enterprise, such as innovation and new products development, degree of diversification, risk aversion, market penetration schemes, assessment of political changes, input of existing and planned labour laws, and other factors bearing upon the daily conduct of business. However, the impact of the business strategies is very difficult to quantify as well as it is uncommon to be able to make adjustments for any differences. Comparability on business strategies is thereby rare and very difficult to achieve in practice.
+
+### 5.3 Resale Price Method ("RPM")
 
 The RPM compares the resale price applied to an independent enterprise to a resale price that would be applied to an associated enterprise. This method effectively compares the gross margins earned on the resale of products with the gross margins earned by similar uncontrolled sales companies. For this analysis, it is very important that the functions performed by the two types of sales companies (controlled and uncontrolled) are similar, because differences in functions may lead to differences in gross margins. The RPM will generally be appropriate in circumstances in which the reseller has not used relatively unique assets (such as highly valuable intangibles) that add significant value to the product being transferred. The RPM is generally used for transactions involving selling entities or distributors.
 
-### 5.5 Cost Plus Method ("CPLM")
+### 5.4 Cost Plus Method ("CPLM")
 
 The CPLM starts with the costs incurred by the supplier of property or services in a controlled transaction. An appropriate mark-up is added to this cost to make an appropriate profit in light of the functions performed and the market conditions. After adding the mark-up to the above costs, an arm's length price of the original controlled transaction results. This method is most useful where semi-finished goods are sold between related parties, where related parties have concluded joint facility agreements or long-term buy-and-supply arrangements, or where the controlled transaction is the provision of services.
 
-### 5.6 Profit Split Method ("PSM")
+### 5.5 Profit Split Method ("PSM")
 
 The PSM examines the combination of the operating profit of two related parties and splits this profit between the two companies based on the relative value of each company's contribution to the operating profit. The PSM is mostly used in situations where both parties own significant intangible assets. There are generally two approaches to this method:
 
 - Contribution analysis: divides the total profit in the controlled transaction based on the relative value of the functions performed by each of the associated enterprises participating in the transaction, supported by external market data from independent enterprises.
 - Residual analysis: divides the total profit in the controlled transaction in two stages. In the first stage, each participant is allocated sufficient profit for a basic return appropriate to its routine functions. In the second stage any residual profit (or loss) is allocated based on an analysis of the facts and circumstances that might indicate how this residual would be divided between independent enterprises.
 
-### 5.7 Transactional Net Margin Method ("TNMM")
+### 5.6 Transactional Net Margin Method ("TNMM")
 
 The TNMM examines the net profit margin relative to an appropriate base (e.g. costs, sales, assets) that a taxpayer realises from a controlled transaction. Ideally, the net margin of the tested party should be established by referring to the net margin that the same tested party earns in comparable uncontrolled transactions. If such a comparison is not possible, the net margin may be compared to net margins earned in comparable transactions by independent enterprises.
 
@@ -192,6 +228,9 @@ Comparability adjustments should be considered if (and only if) they are expecte
 
 In light of the above, for the intercompany transaction under review, comparability adjustments have been applied in the benchmark study to increase the reliability of the results. The adjustments applied are described in the benchmark study report included in the appendix.`, true),
 
+  T("std.ic.conclusion", "6.3 Per intercompany-transactie", "Conclusie", `
+With respect to the {transactie} the applied transfer pricing policy is supported by the economic analysis and as such can be considered at arm's length.`, true),
+
   // ------------------------------------------------- Per financiële transactie
   T("std.ft.terms_intro", "6.4 Per financiële transactie", "Voorwaarden (inleiding)", `
 The following table provides the context and characteristics of the intercompany transaction and the main terms and conditions:`),
@@ -209,8 +248,10 @@ With respect to {transactie}, the applied transfer pricing policy is supported b
 By applying market rates based on the individual characteristics of the intercompany financing, {afkorting} makes sure the transfer prices are comparable to independent third-party situations.`),
 
   // ---------------------------------------------------------------- Hoofdstuk 7
-  T("std.ch7.position_intro", "7 Financial information", "7.1 Financial position", `
-The table below presents the key figures of {klantnaam} for the financial year {boekjaar}. A complete overview of the most recent annual financial statements is included in the appendix.`),
+  T("std.ch7.position_intro", "7 Financial information", "7.1 Financial position of {klantnaam}", `
+A complete overview of the most recent annual financial statements is included in the appendix.`),
+  T("std.ch7.tax_position", "7 Financial information", "7.2 Tax position", `
+There are no unilateral or bilateral/multilateral advance pricing agreements ("APAs") or other tax rulings to which the local tax administration is not a party, and which are related to the controlled transactions described in this Local File.`),
 
   // --------------------------------------------- Regelteksten methodekeuze (Excel-tool)
   T("rule.method.internal_cup.cup", "Methodekeuze: Internal CUP gekozen", "CUP", `

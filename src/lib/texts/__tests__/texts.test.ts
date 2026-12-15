@@ -6,6 +6,7 @@ import { buildLibrary, docHash } from "../library";
 import { methodRows, ruleSetFor } from "../methods";
 import { fillPlaceholders, fromMarkup, PLACEHOLDERS, sanitizeDoc, toPlain } from "../richtext";
 import { allSections, buildSections, placeholderValues } from "../sections";
+import { buildTable } from "../tables";
 import { fromLibrary, sectionState, type TextRow } from "../state";
 
 const ic = (number: number, tpMethod: string | null, hasBenchmark = "Yes") => ({
@@ -88,12 +89,43 @@ describe("sectie-indeling", () => {
     expect(sections.find((s) => s.key === `${k7}.method.manual`)?.warning).toMatch(/geen regeltekst/);
   });
   it("koppelt General-vragen aan de juiste secties", () => {
-    expect(sections.find((s) => s.key === "h.ch3.restructurings")?.general).toEqual([1, 2]);
+    expect(sections.find((s) => s.key === "std.ch3.restructurings_none")?.general).toEqual([1]);
+    expect(sections.find((s) => s.key === "std.ch3.intangibles_none")?.general).toEqual([2]);
     expect(sections.find((s) => s.key === "std.ch6.policies_intro")?.general).toEqual([3]);
-    expect(sections.find((s) => s.key === "h.ch7.tax_position")?.general).toEqual([4]);
+    expect(sections.find((s) => s.key === "std.ch7.tax_position")?.general).toEqual([4]);
+  });
+  it("waarschuwt als een 'geen'-standaardtekst botst met het antwoord in General", () => {
+    const withYes = { ...data, general: [{ number: 1, question: "q", answer: "Yes", explanation: null }] };
+    expect(allSections(buildSections(withYes)).find((s) => s.key === "std.ch3.restructurings_none")?.warning).toMatch(/vraag 1 met Yes/);
+    expect(sections.find((s) => s.key === "std.ch3.restructurings_none")?.warning).toBeUndefined();
+  });
+  it("zet tabellen op de plek van het Word-sjabloon", () => {
+    const kinds = (k: string) => sections.find((s) => s.key === k)?.tables?.map((t) => t.kind);
+    expect(kinds("std.ch2.transactions_intro")).toEqual(["ic_summary", "ft_summary"]);
+    expect(kinds("std.ch2.summary_intro")).toEqual(["ic_volumes", "ft_volumes"]);
+    expect(kinds("std.ch6.volumes_intro")).toEqual(["ic_volumes", "ft_volumes"]);
+    expect(kinds("std.ch6.policies_intro")).toEqual(["ic_summary", "ft_summary"]);
+    expect(kinds("std.ch3.entities_intro")).toEqual(["entities"]);
+    expect(kinds("std.ch7.position_intro")).toEqual(["statements"]);
   });
   it("werkt ook zonder ingelezen sheet", () => {
-    expect(buildSections(null).map((g) => g.id)).toEqual(["ch1", "ch2", "ch3", "ch4", "ch5", "ch6", "ch7"]);
+    expect(buildSections(null).map((g) => g.id)).toEqual(["front", "ch1", "ch2", "ch3", "ch4", "ch5", "ch6", "ch7"]);
+  });
+});
+
+describe("tabellen", () => {
+  it("vult de tabellen uit de sheet", () => {
+    const d = { ...data, icTransactions: [{ ...data.icTransactions[0], tpPolicy: "Cost plus 5%", lines: [{ seller: "DHB", buyer: "DPB", currency: "EUR", amount: 450000 }, { seller: "DHB", buyer: "DSB", currency: "EUR", amount: 275000 }] }] };
+    const vol = buildTable(d, { kind: "ic_volumes" })!;
+    expect(vol.rows).toEqual([["1", "Transaction 1", "DHB", "DPB", "EUR", "450,000"], ["", "", "DHB", "DSB", "EUR", "275,000"]]);
+    expect(buildTable(d, { kind: "ic_summary" })!.rows[0]).toEqual(["1", "Transaction 1", "TNMM", "Cost plus 5%"]);
+    const bm = buildTable(d, { kind: "ic_benchmark", ic: d.icTransactions[0].key })!;
+    expect(bm.rows.find((r) => r[0] === "Median")).toBeDefined();
+    const noBm = buildTable(data, { kind: "ic_benchmark", ic: data.icTransactions[1].key })!;
+    expect(noBm.note).toMatch(/industry-standard/);
+    const ab = buildTable(data, { kind: "abbreviations" })!;
+    expect(ab.rows.find((r) => r[0] === "DNL")?.[1]).toBe("Dummy Group Netherlands");
+    expect(buildTable(data, { kind: "ft_terms", ft: data.financialTransactions[0].key })!.rows[0]).toEqual(["Lender:", "DHB"]);
   });
 });
 
