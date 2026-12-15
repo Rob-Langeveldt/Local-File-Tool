@@ -243,10 +243,60 @@ export const LOCAL_FILE_THRESHOLDS: Record<string, string> = {
  * Zonder landcel (oudere sheets) geldt Nederland; voor een land zonder eigen
  * tekst de algemene OECD-tekst met een waarschuwing.
  */
+/**
+ * Taaleis voor de Local File per land (Rob, 15 dec): waarschuwing als het rapport
+ * niet (zonder meer) in het Engels kan worden aangeleverd. "local": lokale taal
+ * vereist; "translation": Engels toegestaan, maar een vertaling kan worden
+ * gevraagd. Landen zonder vermelding: Engels toegestaan. Bronnen per land in het
+ * beoordelingsdocument "Taaleisen Local File".
+ */
+export const LOCAL_FILE_LANGUAGE: Record<string, { kind: "local" | "translation"; text: string }> = {
+  de: { kind: "local", text: "Duits; Engels alleen na schriftelijk verzoek en toestemming van de Finanzamt." },
+  fr: { kind: "local", text: "in beginsel Frans; de belastingdienst kan een vertaling vragen." },
+  it: { kind: "local", text: "Italiaans (voor penalty protection); alleen de Master File mag in het Engels." },
+  lu: { kind: "local", text: "wettelijk Frans, Duits of Luxemburgs; Engels wordt in de praktijk vaak geaccepteerd." },
+  pl: { kind: "local", text: "Pools; alleen de Master File mag in het Engels (Poolse vertaling binnen 30 dagen op verzoek)." },
+  pt: { kind: "local", text: "Portugees; een andere taal alleen op verzoek en met instemming van de belastingdienst." },
+  ro: { kind: "local", text: "uitsluitend Roemeens." },
+  bg: { kind: "local", text: "Bulgaars." },
+  hr: { kind: "local", text: "Kroatisch." },
+  cz: { kind: "local", text: "Tsjechisch (art. 76 Belastingprocedurewet); Engels alleen met Tsjechische vertaling, tenzij de belastingdienst daarvan afziet." },
+  cn: { kind: "local", text: "Chinees (Local File en Master File)." },
+  kr: { kind: "local", text: "Koreaans; de Master File mag eerst in het Engels, met Koreaanse vertaling binnen een maand." },
+  tr: { kind: "local", text: "Turks; een Engelse versie alleen naast een Turkse versie." },
+  mx: { kind: "local", text: "Spaans (Local File-aangifte); alleen de Master File mag in het Engels." },
+  cr: { kind: "local", text: "Spaans." },
+  gt: { kind: "local", text: "Spaans (documentatie in een andere taal vertaald naar het Spaans)." },
+  pa: { kind: "local", text: "Spaans." },
+  sv: { kind: "local", text: "Spaans (niet specifiek geverifieerd; algemene regel voor stukken aan de belastingdienst)." },
+  hn: { kind: "local", text: "Spaans (niet specifiek geverifieerd; algemene regel voor stukken aan de belastingdienst)." },
+  ni: { kind: "local", text: "Spaans (niet specifiek geverifieerd; algemene regel voor stukken aan de belastingdienst)." },
+  es: { kind: "translation", text: "geen wettelijke taaleis; Engels wordt meestal geaccepteerd, maar een Spaanse vertaling kan worden gevraagd." },
+  at: { kind: "translation", text: "Duits of Engels; bij Engels kan een Duitse vertaling op eigen kosten worden gevraagd." },
+  gr: { kind: "translation", text: "Grieks; Engels is toegestaan voor buitenlandse groepen, maar een vertaling kan worden gevraagd." },
+  cy: { kind: "translation", text: "Engels toegestaan; vertaling naar het Grieks op verzoek." },
+  sk: { kind: "translation", text: "andere taal toegestaan; Slowaakse vertaling binnen 15 dagen op verzoek." },
+  si: { kind: "translation", text: "andere taal toegestaan; Sloveense versie op verzoek." },
+  ee: { kind: "translation", text: "andere taal toegestaan; Estse vertaling op verzoek." },
+  lv: { kind: "translation", text: "Engels toegestaan vanaf 1 mei 2025; Letse vertaling binnen 30 dagen op verzoek." },
+  lt: { kind: "translation", text: "Engels geaccepteerd; de belastingdienst kan een Litouwse vertaling vragen." },
+  ch: { kind: "translation", text: "geen strikte regel (taal van het kanton); Engels wordt geaccepteerd." },
+};
+
+export function languageWarning(code: string | null): string | undefined {
+  if (!code) return undefined;
+  const l = LOCAL_FILE_LANGUAGE[code];
+  if (!l) return undefined;
+  const name = countryName(code);
+  return l.kind === "local"
+    ? `Taal: in ${name} moet de Local File in de lokale taal worden aangeleverd: ${l.text} Een Engelstalig rapport volstaat daar niet zonder vertaling.`
+    : `Taal: ${name}: ${l.text}`;
+}
+
 function legalBasis(data: ClientData | null): SectionDef {
   const code = data?.country === undefined ? "nl" : countryCode(data.country);
   const own = code && TEMPLATE_BY_KEY.has(`rule.legal_basis.${code}`) ? code : "other";
-  const warning =
+  const basisWarning =
     code === null
       ? "Het land is niet ingevuld in de client data sheet; de algemene OECD-tekst wordt gebruikt."
       : own === "other"
@@ -254,6 +304,11 @@ function legalBasis(data: ClientData | null): SectionDef {
         : code && LOCAL_FILE_THRESHOLDS[code]
           ? `${LOCAL_FILE_THRESHOLDS[code]} Beoordeel per dossier of de tekst in 1.2 ("aim to meet") past.`
           : undefined;
+  const language =
+    own === "other" && code
+      ? `Taal: controleer of de Local File in ${countryName(code)} in het Engels mag worden aangeleverd.`
+      : languageWarning(code);
+  const warning = [basisWarning, language].filter(Boolean).join(" ") || undefined;
   return { key: "r.ch1.legal_basis", title: "1.2 Wettelijke grondslag (afhankelijk van het land)", kind: "R", templateKey: `rule.legal_basis.${own}`, basis: own, warning };
 }
 

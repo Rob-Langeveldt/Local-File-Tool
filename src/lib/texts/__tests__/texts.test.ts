@@ -142,7 +142,11 @@ describe("sectie-indeling", () => {
     expect(lb(null).warning).toMatch(/niet ingevuld/);
     expect(lb("Austria").warning).toMatch(/EUR 50 mln/);
     expect(lb("United Kingdom").warning).toMatch(/Country-by-Country/);
-    expect(lb("Germany").warning).toBeUndefined();
+    expect(lb("Germany").warning).toMatch(/^Taal: in Germany moet de Local File in de lokale taal/);
+    expect(lb("Netherlands").warning).toBeUndefined();
+    expect(lb("Mexico").warning).toMatch(/MXN 13 mln[\s\S]*Taal: in Mexico/);
+    expect(lb("Spain").warning).toMatch(/^Taal: Spain: geen wettelijke taaleis/);
+    expect(lb("United Kingdom").warning).not.toMatch(/Taal/);
     expect(placeholderValues({ ...data, country: "Germany" }, 2025).land).toBe("Germany");
   });
   it("landteksten: voetnoten intact en invulvelden bekend", () => {
