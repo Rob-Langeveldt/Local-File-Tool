@@ -21,6 +21,8 @@ export type TableModel = {
   note?: string;
   /** Lege rijen als witregel (krijgen geen "n.a."). */
   spacerRows?: number[];
+  /** Eerste regel van elke groep (bijv. transactie): in Word een dikkere scheidingslijn ertussen. */
+  groupStarts?: number[];
   /** Bijzondere opmaak: jaarcijfers zonder lijnen, met subtotalen (zie Word-opbouw). */
   style?: "statement";
   /** Aantal kopregels bovenaan (jaarcijfers: boekjaar, valuta, omschrijving). */
@@ -97,6 +99,7 @@ export const NO_BENCHMARK_TEXT =
 
 /** Vervolgregel van dezelfde categorie: naam niet herhalen (zoals bij de IC-transacties). */
 const sameCategory = (all: FinancialTransaction[], i: number) => i > 0 && all[i - 1].category === all[i].category;
+const categoryStarts = (all: FinancialTransaction[]) => all.flatMap((_, i) => (sameCategory(all, i) ? [] : [i]));
 
 function ftPolicy(t: FinancialTransaction): string {
   return t.interestRate === null ? "" : `${percent(t.interestRate)}${t.fixedFloating ? ` (${t.fixedFloating.toLowerCase()})` : ""}`;
@@ -115,12 +118,15 @@ export function ftSummary(d: ClientData): TableModel {
     title: "Transfer Pricing summary on selected financial intercompany transactions",
     head: ["#", "Financial Transaction", "Transfer pricing method", "Transfer pricing policy"],
     rows: d.financialTransactions.map((t, i, all) => [t.code, sameCategory(all, i) ? BLANK : s(t.categoryName ?? t.category), s(t.tpMethod), ftPolicy(t)]),
+    groupStarts: categoryStarts(d.financialTransactions),
   };
 }
 
 export function icVolumes(d: ClientData): TableModel {
   const rows: Cell[][] = [];
+  const groupStarts: number[] = [];
   for (const t of d.icTransactions) {
+    if (t.lines.length) groupStarts.push(rows.length);
     t.lines.forEach((l, i) => rows.push([i ? BLANK : s(t.number), i ? BLANK : s(t.name), s(l.seller), s(l.buyer), s(l.currency), amount(l.amount)]));
   }
   return {
@@ -128,6 +134,7 @@ export function icVolumes(d: ClientData): TableModel {
     head: ["#", "Transaction name", "Seller/provider/lender", "Buyer/recipient/borrower", "Currency", "Transaction amount"],
     rows,
     numeric: [5],
+    groupStarts,
   };
 }
 
@@ -136,6 +143,7 @@ export function ftVolumes(d: ClientData): TableModel {
     title: "Transfer Pricing summary on selected intercompany financial transactions",
     head: ["#", "Financial Transaction", "Lender/CPL/guarantor", "Borrower/guarantee", "Currency", "Transaction amount"],
     rows: d.financialTransactions.map((t, i, all) => [t.code, sameCategory(all, i) ? BLANK : s(t.categoryName ?? t.category), s(t.lender), s(t.borrower), s(t.currency), amount(t.amountOrInterest)]),
+    groupStarts: categoryStarts(d.financialTransactions),
     numeric: [5],
   };
 }

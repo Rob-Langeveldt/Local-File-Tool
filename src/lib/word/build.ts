@@ -120,11 +120,11 @@ const NIL = 'w:val="nil"';
 /** Na een "/" mag Word de regel afbreken (zero-width space), zodat woorden niet midden in worden afgekapt. */
 const breakable = (t: string) => t.replace(/\//g, "/\u200b");
 
-type CellOpts = { fill?: string; head?: boolean; bold?: boolean; right?: boolean; center?: boolean; span?: number; borders?: string; color?: string; indent?: number; sz?: number };
+type CellOpts = { fill?: string; head?: boolean; bold?: boolean; right?: boolean; center?: boolean; span?: number; borders?: string; color?: string; indent?: number; sz?: number; keepNext?: boolean };
 
 function cell(doc: Doc, width: number, content: CellContent, o: CellOpts = {}): string {
   const color = o.color ?? (o.fill ? "FFFFFF" : o.head ? PETROL_DARK : "000000");
-  const pPr = `<w:spacing w:before="20" w:after="20" w:line="240" w:lineRule="auto"/>${o.indent ? `<w:ind w:left="${o.indent}"/>` : ""}${o.right ? '<w:jc w:val="right"/>' : o.center ? '<w:jc w:val="center"/>' : ""}`;
+  const pPr = `${o.keepNext ? "<w:keepNext/>" : ""}<w:spacing w:before="20" w:after="20" w:line="240" w:lineRule="auto"/>${o.indent ? `<w:ind w:left="${o.indent}"/>` : ""}${o.right ? '<w:jc w:val="right"/>' : o.center ? '<w:jc w:val="center"/>' : ""}`;
   const runOpts: RunOpts = { b: !!o.fill || o.head || o.bold, color, sz: o.sz ?? 18 };
   const body =
     typeof content === "string"
@@ -189,7 +189,11 @@ function captionOrGap(caption?: string) {
     : para('<w:spacing w:before="0" w:after="160"/>', "");
 }
 
-type TableSpec = { title?: string; head: string[]; rows: CellContent[][]; numeric?: number[]; boldRows?: number[]; spacerRows?: number[]; caption?: string; fillHead?: boolean; widths?: number[]; center?: number[] };
+/** Lijn tussen groepen regels (1,5 pt) en het maximum aantal regels dat bij elkaar op een pagina wordt gehouden. */
+const GROUP_LINE = 12;
+const KEEP_GROUP_ROWS = 35;
+
+type TableSpec = { title?: string; head: string[]; rows: CellContent[][]; numeric?: number[]; boldRows?: number[]; spacerRows?: number[]; caption?: string; fillHead?: boolean; widths?: number[]; center?: number[]; groupStarts?: number[] };
 
 function table(doc: Doc, t: TableSpec): string {
   const cols = Math.max(t.head.length, ...t.rows.map((r) => r.length), 1);
@@ -198,6 +202,14 @@ function table(doc: Doc, t: TableSpec): string {
   const num = new Set(t.numeric ?? []);
   const bold = new Set(t.boldRows ?? []);
   const spacer = new Set(t.spacerRows ?? []);
+  const starts = t.groupStarts?.length ? [...new Set([0, ...t.groupStarts])].sort((a, b) => a - b) : [];
+  const group = (ri: number) => {
+    if (!starts.length) return null;
+    let k = 0;
+    while (k + 1 < starts.length && starts[k + 1] <= ri) k++;
+    const end = (starts[k + 1] ?? t.rows.length) - 1;
+    return { first: ri === starts[k], last: ri === end, size: end - starts[k] + 1 };
+  };
   const rows: string[] = [];
   if (t.title) rows.push(tr(cell(doc, TEXT_WIDTH, t.title, { fill: PETROL_DARK, span: cols }), true));
   if (t.head.length) rows.push(tr(t.head.map((h, i) => cell(doc, w[i], h, { fill: t.fillHead ? PETROL_DARK : undefined, head: !t.fillHead, right: num.has(i) })).join(""), true));
@@ -206,7 +218,16 @@ function table(doc: Doc, t: TableSpec): string {
       rows.push(tr(Array.from({ length: cols }, (_, i) => cell(doc, w[i], "")).join(""), false, 160));
       return;
     }
-    rows.push(tr(Array.from({ length: cols }, (_, i) => cell(doc, w[i], r[i] ?? "", { bold: bold.has(ri), right: num.has(i), center: center.has(i) })).join("")));
+    // Groepen (bijv. alle regels van één transactie): dikkere lijn tussen de groepen en
+    // een groep niet over twee pagina's laten breken, tenzij die langer is dan een pagina.
+    const g = group(ri);
+    const extra = g
+      ? {
+          borders: `<w:tcBorders><w:top ${BORDER(g.first && ri > 0 ? GROUP_LINE : 4)}/><w:left ${BORDER()}/><w:bottom ${BORDER(g.last && ri < t.rows.length - 1 ? GROUP_LINE : 4)}/><w:right ${BORDER()}/></w:tcBorders>`,
+          keepNext: !g.last && g.size <= KEEP_GROUP_ROWS,
+        }
+      : {};
+    rows.push(tr(Array.from({ length: cols }, (_, i) => cell(doc, w[i], r[i] ?? "", { bold: bold.has(ri), right: num.has(i), center: center.has(i), ...extra })).join("")));
   });
   return `<w:tbl>${TBL_PR()}<w:tblGrid>${w.map((x) => `<w:gridCol w:w="${x}"/>`).join("")}</w:tblGrid>${rows.join("")}</w:tbl>` + captionOrGap(t.caption);
 }
@@ -257,7 +278,7 @@ function modelTable(doc: Doc, m: TableModel, fillHead = false): string {
   if (m.note) return para(BODY_PPR, run(m.note));
   if (!m.rows.length) return para(BODY_PPR, run(`[${m.title}: no data in the client data sheet]`, { highlight: true }));
   if (m.style === "statement") return statementTable(doc, m);
-  return table(doc, { title: fillHead ? undefined : m.title, head: m.head, rows: m.rows, numeric: m.numeric, boldRows: m.boldRows, spacerRows: m.spacerRows, caption: m.caption, fillHead });
+  return table(doc, { title: fillHead ? undefined : m.title, head: m.head, rows: m.rows, numeric: m.numeric, boldRows: m.boldRows, spacerRows: m.spacerRows, caption: m.caption, fillHead, groupStarts: m.groupStarts });
 }
 
 // ---------------------------------------------------------------- opbouw
