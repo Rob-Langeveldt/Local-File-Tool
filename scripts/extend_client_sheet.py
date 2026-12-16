@@ -606,6 +606,11 @@ def main(src, dst, plusjes=True):
     if not plusjes:
         for k in ("intro", "ic", "ft"):
             x[k] = flatten_outline(x[k])
+    # FT-tab beveiligen zoals de IC-tab (Rob, 16 dec): zelfde wachtwoord-hash,
+    # zelfde rechten (o.a. 'Rijen opmaken' toegestaan, zodat de plusjes werken).
+    # Invoercellen op de FT-tab zijn in het sjabloon al ontgrendeld.
+    ic_prot = re.search(r"<sheetProtection [^>]*/>", x["ic"]).group(0)
+    x["ft"] = re.sub(r"<sheetProtection [^>]*/>", lambda _: ic_prot, x["ft"], count=1)
     x["bm"], _, _ = build_bm(x["bm"])
     x["dd"] = build_dd(x["dd"], names)
     for k, v in SHEET.items():
