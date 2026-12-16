@@ -192,6 +192,26 @@ describe("tabellen", () => {
     expect(ab.rows.find((r) => r[0] === "DNL")?.[1]).toBe("Dummy Group Netherlands");
     expect(buildTable(data, { kind: "ft_terms", ft: data.financialTransactions[0].key })!.rows[0]).toEqual(["Lender:", "DHB"]);
   });
+  it("FT-benchmark per categorie: tabel, ontbrekende benchmark en rente buiten de range", () => {
+    const ft = data.financialTransactions[0];
+    // Zonder benchmark (oude imports hebben geen ftBenchmarks): standaardtekst en waarschuwing
+    expect(buildTable(data, { kind: "ft_benchmark", ft: ft.key })!.note).toMatch(/industry-standard/);
+    const econ = (d: ClientData) => buildSections(d).flatMap((g) => g.sections).find((x) => x.key === `ft:${ft.key}.economic_intro`)!;
+    expect(econ(data).warning).toMatch(/categorie A/);
+    const range = { year: "2025", numberOfCompanies: 40, maximum: 0.07, upperQuartile: 0.056, median: 0.047, lowerQuartile: 0.039, minimum: 0.028, yearsSelected: "2024-2025", comparabilityAdjustments: "No" };
+    const d: ClientData = {
+      ...data,
+      financialTransactions: [{ ...ft, interestRate: 0.06 }],
+      ftBenchmarks: [{ category: "A", categoryName: "Long-term loans", performed: "Yes", ...range }],
+    };
+    const t = buildTable(d, { kind: "ft_benchmark", ft: ft.key })!;
+    expect(t.title).toBe("Interquartile range: Long-term loans (External CUP)");
+    expect(t.head).toEqual(["", "Interest rate"]);
+    expect(t.rows.find((r) => r[0] === "Median")?.[1]).toBe("4.70%");
+    expect(econ(d).warning).toBeUndefined();
+    const concl = buildSections(d).flatMap((g) => g.sections).find((x) => x.key === `ft:${ft.key}.conclusion`)!;
+    expect(concl.warning).toMatch(/buiten de interkwartielrange/);
+  });
   it("neemt in Word alleen gebruikte afkortingen op", () => {
     expect(usesAbbreviation("the CUPs and TNMM", "CUP")).toBe(true);
     expect(usesAbbreviation("CUPID", "CUP")).toBe(false);

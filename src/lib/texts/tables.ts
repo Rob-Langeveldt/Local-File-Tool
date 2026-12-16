@@ -4,7 +4,7 @@
  * "Benchmark study data" en "Financial information" van het oude Excel-tool).
  * Puur: wordt gebruikt voor de weergave in de app en straks voor Word.
  */
-import type { ClientData, FinancialTransaction, IcTransaction } from "@/lib/import/schema";
+import type { ClientData, FinancialTransaction, FtBenchmark, IcTransaction } from "@/lib/import/schema";
 
 export type Cell = string;
 export type TableModel = {
@@ -178,6 +178,23 @@ export function icMethodSummary(t: IcTransaction): TableModel {
 export function icBenchmark(d: ClientData, t: IcTransaction): TableModel {
   const b = d.benchmarks.find((x) => x.transactionNumber === t.number && /^y/i.test(x.performed ?? ""));
   if (!b) return { title: `Interquartile range: ${s(t.name)}`, head: [], rows: [], note: NO_BENCHMARK_TEXT };
+  return { ...benchmarkRange(b, "Weighted Average"), title: `Interquartile range: ${s(t.name)} (${s(t.tpMethod)})` };
+}
+
+/** Uitgevoerde benchmark van de categorie van een financiële transactie (één per categorie). */
+export function ftBenchmarkFor(d: ClientData, t: FinancialTransaction): FtBenchmark | undefined {
+  return (d.ftBenchmarks ?? []).find((x) => x.category === t.category && /^y/i.test(x.performed ?? ""));
+}
+
+export function ftBenchmark(d: ClientData, t: FinancialTransaction): TableModel {
+  const b = ftBenchmarkFor(d, t);
+  const name = s(t.categoryName ?? t.category);
+  if (!b) return { title: `Interquartile range: ${name}`, head: [], rows: [], note: NO_BENCHMARK_TEXT };
+  return { ...benchmarkRange(b, "Interest rate"), title: `Interquartile range: ${name} (${s(t.tpMethod)})` };
+}
+
+/** Zelfde tabelopbouw voor IC- en FT-benchmarks (opmaak vastgezet, zie snapshottest). */
+function benchmarkRange(b: Omit<FtBenchmark, "category" | "categoryName">, valueHead: string): TableModel {
   const rows: Cell[][] = [
     ["Benchmark study date:", s(b.year)],
     ["Years analysed:", s(b.yearsSelected)],
@@ -189,7 +206,7 @@ export function icBenchmark(d: ClientData, t: IcTransaction): TableModel {
   if (b.maximum !== null) rows.push(["Maximum", percent(b.maximum)]);
   rows.push(["75th - Percentile", percent(b.upperQuartile)], ["Median", percent(b.median)], ["25th - Percentile", percent(b.lowerQuartile)]);
   if (b.minimum !== null) rows.push(["Minimum", percent(b.minimum)]);
-  return { title: `Interquartile range: ${s(t.name)} (${s(t.tpMethod)})`, head: ["", "Weighted Average"], rows, numeric: [1], spacerRows };
+  return { title: "", head: ["", valueHead], rows, numeric: [1], spacerRows };
 }
 
 export function ftTerms(t: FinancialTransaction): TableModel {
@@ -253,7 +270,7 @@ function statements(d: ClientData): TableModel {
 export type TableRef =
   | { kind: "abbreviations" | "ic_summary" | "ft_summary" | "ic_volumes" | "ft_volumes" | "entities" | "workforce" | "competitors" | "statements" }
   | { kind: "ic_characterisation" | "ic_method_summary" | "ic_benchmark"; ic: string }
-  | { kind: "ft_terms"; ft: string }
+  | { kind: "ft_terms" | "ft_benchmark"; ft: string }
   | { kind: "legal_chart" | "org_chart" };
 
 /** Lege cellen in de tabel worden "n.a." (behalve witregels, kopregels en bewust lege cellen). */
@@ -290,6 +307,10 @@ function rawTable(d: ClientData, ref: TableRef): TableModel | null {
     case "ft_terms": {
       const t = d.financialTransactions.find((x) => x.key === ref.ft);
       return t ? ftTerms(t) : null;
+    }
+    case "ft_benchmark": {
+      const t = d.financialTransactions.find((x) => x.key === ref.ft);
+      return t ? ftBenchmark(d, t) : null;
     }
     default:
       return null;

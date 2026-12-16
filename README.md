@@ -109,6 +109,12 @@ regels waarvan 20 ingeklapt, en 20 benchmarkblokken per soort (IC per transactie
 financieel per categorie A-T). Ombouwen van het sjabloon:
 `python3 -I scripts/extend_client_sheet.py <sjabloon.xlsx> <nieuw.xlsx>`;
 dummy maken: `python3 -I scripts/make_dummy_sheet.py <nieuw.xlsx> <dummy.xlsx>`.
+Sinds 16 dec ook: entiteiten, activiteiten en headcount op het introtabblad 15
+regels (inklapbaar; intro- en FT-tab staan 'Rijen opmaken' toe zodat de plusjes
+op een beveiligd blad werken) en kolom C op IC/FT breder. De import leest de
+FT-benchmarks per categorie (`ftBenchmarks`); Word toont per financiële transactie
+de interkwartielrange van haar categorie en waarschuwt als de rente erbuiten valt.
+De dummy vult alle 20 IC-transacties, 6 FT-categorieën en ook ingeklapte regels.
 Komt er een land bij in `countries.ts`, draai het ombouwscript dan opnieuw op
 het oude sjabloon (of vul de lijst op tabblad Dropdown data, kolom D, aan).
 

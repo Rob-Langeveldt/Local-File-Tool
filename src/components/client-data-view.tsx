@@ -157,6 +157,16 @@ export function ClientDataView({
         />
       </Card>
 
+      <Card title="Benchmarkstudies financiële transacties (per categorie)">
+        <Table
+          head={["Categorie", "Uitgevoerd", "Jaar", R("Aantal"), R("Min"), R("25e"), R("Mediaan"), R("75e"), R("Max"), "Jaren", "Aanpassingen"]}
+          rows={(data.ftBenchmarks ?? []).map((b) => [
+            `${b.category}. ${t(b.categoryName)}`, t(b.performed), t(b.year), num(b.numberOfCompanies),
+            pct(b.minimum), pct(b.lowerQuartile), pct(b.median), pct(b.upperQuartile), pct(b.maximum), t(b.yearsSelected), t(b.comparabilityAdjustments),
+          ])}
+        />
+      </Card>
+
       <Card title={`Jaarcijfers ${data.financialStatements.financialYear ?? ""} (${t(data.financialStatements.currency)})`}>
         <Table fixed head={[{ label: "Post", width: "70%" }, R("Bedrag", "30%")]} rows={data.financialStatements.lines.map((l) => [l.label, l.key === "operating_margin" ? pct(l.value) : num(l.value)])} />
       </Card>

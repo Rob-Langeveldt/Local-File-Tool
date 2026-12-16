@@ -82,6 +82,12 @@ export const benchmarkSchema = z.object({
   comparabilityAdjustments: text,
 });
 
+/** Benchmark per categorie financiële transacties (A-T) uit het benchmarktabblad. */
+export const ftBenchmarkSchema = benchmarkSchema.omit({ transactionNumber: true, transactionName: true }).extend({
+  category: z.string(),
+  categoryName: text,
+});
+
 export const statementLineSchema = z.object({
   key: z.string().nullable(),
   label: z.string(),
@@ -109,6 +115,8 @@ export const clientDataSchema = z.object({
   icTransactions: z.array(icTransactionSchema),
   financialTransactions: z.array(financialTransactionSchema),
   benchmarks: z.array(benchmarkSchema),
+  /** Ontbreekt bij imports van vóór client data sheet v2. */
+  ftBenchmarks: z.array(ftBenchmarkSchema).optional(),
   financialStatements: z.object({
     financialYear: z.number().int().nullable(),
     currency: text,
@@ -120,6 +128,7 @@ export const clientDataSchema = z.object({
 export type ClientData = z.infer<typeof clientDataSchema>;
 export type IcTransaction = z.infer<typeof icTransactionSchema>;
 export type FinancialTransaction = z.infer<typeof financialTransactionSchema>;
+export type FtBenchmark = z.infer<typeof ftBenchmarkSchema>;
 export type GeneralQuestion = z.infer<typeof generalQuestionSchema>;
 
 export type Severity = "error" | "warning" | "info";

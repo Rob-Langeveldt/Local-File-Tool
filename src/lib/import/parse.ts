@@ -90,6 +90,7 @@ export async function parseClientDataSheet(input: ArrayBuffer | Uint8Array): Pro
   const ic = parseIc(sheets.ic!, ctx);
   const ft = parseFt(sheets.ft!, ctx);
   const benchmarks = sheets.benchmark ? parseBenchmarks(sheets.benchmark, ctx) : [];
+  const ftBenchmarks = sheets.benchmark ? parseFtBenchmarks(sheets.benchmark, ft, ctx) : [];
   const statements = sheets.statements
     ? parseStatements(sheets.statements, ctx)
     : { financialYear: null, currency: null, lines: [] };
@@ -105,6 +106,12 @@ export async function parseClientDataSheet(input: ArrayBuffer | Uint8Array): Pro
     }
   }
 
+  for (const cat of new Set(ft.filter((t) => (t.hasBenchmark ?? "").toLowerCase() === "yes").map((t) => t.category))) {
+    if (!ftBenchmarks.some((b) => b.category === cat && (b.performed ?? "").toLowerCase() === "yes")) {
+      ctx.add("warning", "Benchmark study", `Financiële transacties categorie ${cat} hebben volgens de sheet een benchmark, maar er zijn geen uitgevoerde benchmarkgegevens gevonden.`);
+    }
+  }
+
   const candidate = {
     schemaVersion: SCHEMA_VERSION,
     ...intro,
@@ -112,6 +119,7 @@ export async function parseClientDataSheet(input: ArrayBuffer | Uint8Array): Pro
     icTransactions: ic,
     financialTransactions: ft,
     benchmarks,
+    ftBenchmarks,
     financialStatements: statements,
     charts,
   };
@@ -613,36 +621,89 @@ function parseFt(ws: Worksheet, ctx: Ctx): FinancialTransaction[] {
 // Benchmarkstudies
 // ---------------------------------------------------------------------------
 
+const FT_BENCH_HEADER = /^input sheet data on benchmark studies per financial/;
+
+function benchmarkValues(ws: Worksheet, from: number, to: number) {
+  const expl = explanationCol(ws, from, to);
+  const find = (p: RegExp) => findFirst(ws, p, { fromRow: from, toRow: to, maxCol: expl - 1 });
+  const val = (p: RegExp): Scalar => {
+    const h = find(p);
+    return h ? (valueRightOf(ws, h.row, h.col, expl)?.value ?? null) : null;
+  };
+  return {
+    performed: asText(val(/^has a benchmark study been performed/)),
+    year: asText(val(/when has the benchmark/)),
+    numberOfCompanies: asNumber(val(/^number of companies/)),
+    maximum: asNumber(val(/^maximum$/)),
+    upperQuartile: asNumber(val(/^75th/)),
+    median: asNumber(val(/^median$/)),
+    lowerQuartile: asNumber(val(/^25th/)),
+    minimum: asNumber(val(/^minimum$/)),
+    yearsSelected: asText(val(/^which years/)),
+    comparabilityAdjustments: asText(val(/comparability adjustments/)),
+  };
+}
+
 function parseBenchmarks(ws: Worksheet, ctx: Ctx): ClientData["benchmarks"] {
-  const starts = findAll(ws, /^intercompany transactions$/);
+  // De IC-blokken eindigen waar de blokken voor financiële transacties beginnen.
+  const ftHeader = findFirst(ws, FT_BENCH_HEADER);
+  const last = (ftHeader?.row ?? ws.rowCount + 1) - 1;
+  const starts = findAll(ws, /^intercompany transactions$/).filter((s) => s.row <= last);
   const out: ClientData["benchmarks"] = [];
   starts.forEach((s, i) => {
-    const end = (starts[i + 1]?.row ?? ws.rowCount + 1) - 1;
-    const expl = explanationCol(ws, s.row, end);
-    const find = (p: RegExp) => findFirst(ws, p, { fromRow: s.row, toRow: end, maxCol: expl - 1 });
-    const val = (p: RegExp): Scalar => {
-      const h = find(p);
-      return h ? (valueRightOf(ws, h.row, h.col, expl)?.value ?? null) : null;
-    };
+    const end = (starts[i + 1]?.row ?? last + 1) - 1;
     const b = {
       transactionNumber: asInt(at(ws, s.row + 1, s.col)) ?? i + 1,
       transactionName: asText(at(ws, s.row + 1, s.col + 1)),
-      performed: asText(val(/^has a benchmark study been performed/)),
-      year: asText(val(/when has the benchmark/)),
-      numberOfCompanies: asNumber(val(/^number of companies/)),
-      maximum: asNumber(val(/^maximum$/)),
-      upperQuartile: asNumber(val(/^75th/)),
-      median: asNumber(val(/^median$/)),
-      lowerQuartile: asNumber(val(/^25th/)),
-      minimum: asNumber(val(/^minimum$/)),
-      yearsSelected: asText(val(/^which years/)),
-      comparabilityAdjustments: asText(val(/comparability adjustments/)),
+      ...benchmarkValues(ws, s.row, end),
     };
     const hasContent = b.performed || b.median !== null || b.numberOfCompanies !== null;
     if (!hasContent) return;
     const yes = (b.performed ?? "").toLowerCase() === "yes";
     const label = `Benchmark bij transactie ${b.transactionNumber ?? "?"}`;
     if (yes && b.median === null) ctx.add("warning", ws.name, `${label}: uitgevoerd, maar mediaan ontbreekt.`, addr(s.row, s.col));
+    if (b.lowerQuartile !== null && b.upperQuartile !== null && b.lowerQuartile > b.upperQuartile) {
+      ctx.add("warning", ws.name, `${label}: 25e percentiel is hoger dan het 75e.`);
+    }
+    if (!yes && b.median !== null) ctx.add("info", ws.name, `${label}: niet uitgevoerd volgens de sheet, maar er staan wel cijfers.`);
+    out.push(b);
+  });
+  return out;
+}
+
+/**
+ * Benchmarks voor financiële transacties: één blok per categorie (A-T) onder de
+ * kop "Input sheet data on benchmark studies per FINANCIAL transaction". Elk blok
+ * begint met de categorienaam en de eerste code (bijv. A1), gevolgd door dezelfde
+ * vragen als bij de IC-benchmarks.
+ */
+function parseFtBenchmarks(ws: Worksheet, ft: FinancialTransaction[], ctx: Ctx): NonNullable<ClientData["ftBenchmarks"]> {
+  const header = findFirst(ws, FT_BENCH_HEADER);
+  if (!header) return [];
+  const questions = findAll(ws, /^has a benchmark study been performed/).filter((q) => q.row > header.row);
+  const out: NonNullable<ClientData["ftBenchmarks"]> = [];
+  questions.forEach((q, i) => {
+    // Naam en code staan in de eerste kolom van het blok, drie en twee regels boven vraag 1.
+    const start = q.row - 3;
+    const end = (questions[i + 1] ? questions[i + 1].row - 3 : ws.rowCount + 1) - 1;
+    // Blok i hoort bij categorie i (A, B, ...); de code in het blok bevestigt dat.
+    // Naam en code zijn formules; zonder berekende waarde de gegevens van het FT-tabblad gebruiken.
+    const code = asText(at(ws, start + 1, q.col - 1));
+    const m = code?.match(/^([A-Z]{1,3})\d*$/);
+    const category = m ? m[1] : String.fromCharCode(65 + i);
+    const inUse = ft.find((t) => t.category === category);
+    const categoryName = asText(at(ws, start, q.col - 1)) ?? inUse?.categoryName ?? null;
+    const b = { category, categoryName, ...benchmarkValues(ws, start, end) };
+    const hasContent = b.performed || b.median !== null || b.numberOfCompanies !== null;
+    if (!hasContent) return;
+    const yes = (b.performed ?? "").toLowerCase() === "yes";
+    const label = `Benchmark financiële transacties categorie ${category}${categoryName ? ` (${categoryName})` : ""}`;
+    // Blok bij een categorie zonder transacties (ook: resten in oudere sheets): alleen melden als het is uitgevoerd.
+    if (!inUse) {
+      if (yes) ctx.add("warning", ws.name, `${label}: uitgevoerd, maar op het tabblad Financial Transactions staan in deze categorie geen transacties.`, addr(start, q.col - 1));
+      return;
+    }
+    if (yes && b.median === null) ctx.add("warning", ws.name, `${label}: uitgevoerd, maar mediaan ontbreekt.`, addr(q.row, q.col));
     if (b.lowerQuartile !== null && b.upperQuartile !== null && b.lowerQuartile > b.upperQuartile) {
       ctx.add("warning", ws.name, `${label}: 25e percentiel is hoger dan het 75e.`);
     }

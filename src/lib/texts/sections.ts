@@ -12,7 +12,7 @@ import type { ClientData, FinancialTransaction, IcTransaction } from "@/lib/impo
 import { methodRows, ruleSetFor, RULE_SET_LABEL } from "./methods";
 import { countryCode, countryName } from "./countries";
 import { TEMPLATE_BY_KEY } from "./defaults";
-import type { TableRef } from "./tables";
+import { ftBenchmarkFor, type TableRef } from "./tables";
 
 export type SectionKind = "S" | "R" | "H" | "A";
 
@@ -169,7 +169,7 @@ function icSections(data: ClientData, t: IcTransaction): SectionDef[] {
   return out;
 }
 
-function ftSections(t: FinancialTransaction): SectionDef[] {
+function ftSections(data: ClientData, t: FinancialTransaction): SectionDef[] {
   const p = `ft:${t.key}`;
   const name = [t.categoryName ?? t.category, t.lender && t.borrower ? `${t.lender} → ${t.borrower}` : null].filter(Boolean).join(", ");
   const values = { transactie: name || t.code, transactienummer: t.code };
@@ -187,9 +187,23 @@ function ftSections(t: FinancialTransaction): SectionDef[] {
       warning: `Methode in de sheet: ${t.tpMethod ?? "niet ingevuld"}. Alleen voor CUP is een standaardtekst beschikbaar.`,
     }));
   }
-  if (yes(t.hasBenchmark)) out.push(S("std.ft.economic_intro", { key: `${p}.economic_intro`, title: "Economic Analysis", ...v }));
-  else out.push(H(`${p}.economic`, "Economic Analysis", "Er is volgens de sheet geen benchmark. Onderbouw de rente of vergoeding op een andere manier.", v));
-  out.push(S("std.ft.conclusion", { key: `${p}.conclusion`, title: "Conclusion", ...v }));
+  // Benchmark per categorie (client data sheet v2): tabel met de interkwartielrange.
+  const bench = ftBenchmarkFor(data, t);
+  if (yes(t.hasBenchmark) || bench) {
+    out.push(S("std.ft.economic_intro", {
+      key: `${p}.economic_intro`,
+      title: "Economic Analysis",
+      ...v,
+      tables: [{ kind: "ft_benchmark", ft: t.key }],
+      warning: !bench ? `In de sheet staat dat er een benchmark is, maar in het tabblad met benchmarks is die voor categorie ${t.category} niet als uitgevoerd ingevuld.` : undefined,
+    }));
+  } else out.push(H(`${p}.economic`, "Economic Analysis", "Er is volgens de sheet geen benchmark. Onderbouw de rente of vergoeding op een andere manier.", v));
+  let warning: string | undefined;
+  if (bench && t.interestRate !== null && bench.lowerQuartile !== null && bench.upperQuartile !== null && (t.interestRate < bench.lowerQuartile - 1e-9 || t.interestRate > bench.upperQuartile + 1e-9)) {
+    const f = (x: number) => `${(x * 100).toFixed(2).replace(".", ",")}%`;
+    warning = `De rente (${f(t.interestRate)}) valt buiten de interkwartielrange van de benchmark voor categorie ${t.category} (${f(bench.lowerQuartile)} tot ${f(bench.upperQuartile)}). De standaardconclusie klopt dan niet; pas de tekst aan.`;
+  }
+  out.push(S("std.ft.conclusion", { key: `${p}.conclusion`, title: "Conclusion", ...v, warning }));
   return out;
 }
 
@@ -399,7 +413,7 @@ export function buildSections(data: ClientData | null): SectionGroup[] {
   // Financiële transacties nummeren door na de intercompany-transacties (6.3.7, 6.3.8, ...), elk als eigen transactie.
   const icCount = Math.max(0, data?.icTransactions.length ?? 0, ...(data?.icTransactions ?? []).map((t) => t.number));
   (data?.financialTransactions ?? []).forEach((t, i) => {
-    groups.push({ id: `ft:${t.key}`, title: `6.3.${icCount + i + 1} Financial Transaction ${t.code}: ${t.categoryName ?? t.category}${t.lender && t.borrower ? ` (${t.lender} → ${t.borrower})` : ""}`, sections: ftSections(t) });
+    groups.push({ id: `ft:${t.key}`, title: `6.3.${icCount + i + 1} Financial Transaction ${t.code}: ${t.categoryName ?? t.category}${t.lender && t.borrower ? ` (${t.lender} → ${t.borrower})` : ""}`, sections: ftSections(data!, t) });
   });
 
   groups.push({

@@ -9,7 +9,10 @@ Gebruik:  python3 -I scripts/make_dummy_sheet.py sjabloon.xlsx dummy.xlsx
 
 Het sjabloon zelf hoort NIET in de repository. De celadressen hieronder volgen
 de versie van het sjabloon van 15 dec 2026 (na scripts/extend_client_sheet.py:
-landcel D17, 20 transacties van 30 regels). Bij een gewijzigd sjabloon moeten
+landcel D17, 20 transacties van 30 regels; 16 dec: intro-tabellen van 15
+regels, benchmarks voor financiële transacties per categorie). De dummy vult
+alle 20 IC-transacties, 6 categorieën financiële transacties en ook regels in
+de ingeklapte delen. Bij een gewijzigd sjabloon moeten
 ze mogelijk worden bijgewerkt. (De import zelf werkt op labels, niet op deze
 adressen.)
 """
@@ -43,29 +46,37 @@ def serial(d: date) -> int:
 NO_TEXT = "Your answer to question {n} is 'No' you therefore do not have to provide additional information."
 YES_TEXT = "Please provide details on your anwer in the box below:"
 
+# 15 entiteiten (maximum van het sjabloon): de eerste 5 zichtbaar, 6-15 in het ingeklapte deel.
+ENTITIES = [
+    ("Dummy Holding B.V.", "DHB", "Holding and financing activities"),
+    ("Dummy Production B.V.", "DPB", "Manufacturing of dummy products"),
+    ("Dummy Sales B.V.", "DSB", "Sales and distribution in the Benelux"),
+    ("Dummy R&D B.V.", "DRB", "Contract research and development"),
+    ("Dummy Logistics B.V.", "DLB", "Warehousing and transport services"),
+    ("Dummy IT Services B.V.", "DIT", "Group IT support and hosting"),
+    ("Dummy Procurement B.V.", "DPR", "Central procurement of raw materials"),
+    ("Dummy IP B.V.", "DIP", "Ownership and licensing of trademarks"),
+    ("Dummy Finance B.V.", "DFB", "Group treasury and cash pooling"),
+    ("Dummy Packaging B.V.", "DPK", "Packaging of finished products"),
+    ("Dummy Retail B.V.", "DRT", "Operation of dummy retail outlets"),
+    ("Dummy Engineering B.V.", "DEB", "Engineering and maintenance services"),
+    ("Dummy Marketing B.V.", "DMB", "Group marketing services"),
+    ("Dummy Real Estate B.V.", "DRE", "Ownership and lease of real estate"),
+    ("Dummy Services B.V.", "DSV", "Shared service centre (HR, finance)"),
+]
+COMPETITORS = [
+    ("Example Competitor One N.V.", "www.competitor-one.example"),
+    ("Example Competitor Two GmbH", "www.competitor-two.example"),
+    ("Example Competitor Three S.A.", "www.competitor-three.example"),
+    ("Example Competitor Four Ltd", "www.competitor-four.example"),
+]
+# 15 afdelingen: 8 zichtbaar, 7 in het ingeklapte deel
+HEADCOUNT = [("Management", 4), ("Finance", 6), ("Sales", 18), ("Production", 42), ("R&D", 9), ("Logistics", 11),
+             ("IT", 7), ("Procurement", 5), ("Marketing", 6), ("HR", 4), ("Legal", 2), ("Quality control", 8),
+             ("Engineering", 10), ("Customer service", 12), ("Facility management", 3)]
+
 DATA = {
-    "intro": {
-        "D15": "Dummy Group", "D16": 2025, "D17": "Netherlands",
-        "D22": "Dummy Group Netherlands", "E22": "DNL",
-        "D24": "Dummy Holding B.V.", "E24": "DHB",
-        "D25": "Dummy Production B.V.", "E25": "DPB",
-        "D26": "Dummy Sales B.V.", "E26": "DSB",
-        "D27": "Dummy R&D B.V.", "E27": "DRB",
-        "C46": "Dummy Holding B.V.", "C47": "Dummy Production B.V.", "C48": "Dummy Sales B.V.", "C49": "Dummy R&D B.V.",
-        "D46": "Holding and financing activities",
-        "D47": "Manufacturing of dummy products",
-        "D48": "Sales and distribution in the Benelux",
-        "D49": "Contract research and development",
-        "C70": "Example Competitor One N.V.", "D70": "www.competitor-one.example",
-        "C71": "Example Competitor Two GmbH", "D71": "www.competitor-two.example",
-        "C83": "Management", "D83": 4,
-        "C84": "Finance", "D84": 6,
-        "C85": "Sales", "D85": 18,
-        "C86": "Production", "D86": 42,
-        "C87": "R&D", "D87": 9,
-        "C88": "Logistics", "D88": 11,
-        "D99": 90,
-    },
+    "intro": {"D15": "Dummy Group", "D16": 2025, "D17": "Netherlands", "D22": "Dummy Group Netherlands", "E22": "DNL"},
     "general": {
         "E15": "Yes", "B18": YES_TEXT,
         "B20": "Dummy: as of 1 July 2025 the sales function of Dummy Production B.V. was transferred to Dummy Sales B.V. Customers, staff (6 FTE) and contracts moved; no compensation was paid.",
@@ -74,8 +85,8 @@ DATA = {
         "B74": "Dummy: from 2025 the mark-up on IT support services was increased from 5% to 7% following a new benchmark study.",
         "E96": "No", "B99": NO_TEXT.format(n=4),
     },
-    "ic": {"G14": 7},
-    "ft": {"G15": 3},
+    "ic": {},
+    "ft": {},
     "fs": {
         "I13": 2025, "I14": "EUR",
         "I17": 25000000, "I18": -17500000, "I20": 7500000, "I22": -5250000, "I24": 2250000,
@@ -85,63 +96,149 @@ DATA = {
     "bm": {},
 }
 
-# Intercompany-transacties: (startrij, naam, kenmerken, regels)
+ABBR = [e[1] for e in ENTITIES]
+FOREIGN = ["Dummy GmbH", "Dummy Ltd", "Dummy SAS", "Dummy S.r.l.", "Dummy Inc.", "Dummy Sp. z o.o."]
+
+
+def spread(seller, n, base, cur="EUR"):
+    """n regels van seller naar de andere entiteiten (en buitenlandse groepsentiteiten)."""
+    buyers = [a for a in ABBR if a != seller] + FOREIGN
+    return [(seller, buyers[i % len(buyers)], cur, base + 1250 * i) for i in range(n)]
+
+
+TNMM = lambda markup, m="Service provider", o="Service recipient": dict(M=m, O=o, Q="TNMM", S="Net Cost Plus Margin", U=f"Cost plus {markup}%", W="Yes", Y=m)
+
+# Intercompany-transacties: (naam, kenmerken, regels). Alle 20 blokken van het sjabloon gevuld;
+# meer dan 10 regels betekent dat regels in het ingeklapte deel staan.
 IC = [
-    (25, "Provision of management services",
-     dict(M="Service provider", O="Service recipient", Q="TNMM", S="Net Cost Plus Margin", U="Cost plus 5%", W="Yes", Y="Service provider"),
-     [("DHB", "DPB", "EUR", 450000), ("DHB", "DSB", "EUR", 275000), ("DHB", "DRB", "EUR", 125000)]),
-    (56, "Sale of finished products",
-     dict(M="Contract manufacturer", O="Limited risk distributor", Q="TNMM", S="Net Cost Plus Margin", U="Cost plus 6%", W="Yes", Y="Contract manufacturer"),
-     [("DPB", "DSB", "EUR", 12500000), ("DPB", "Dummy GmbH", "EUR", 4800000)]),
-    (87, "Licence of trademarks",
-     dict(M="Licensor", O="Licensee", Q="External CUP", S="N/a", U="Royalty 3% of net sales", W="No", Y="N/a"),
-     [("DHB", "DSB", "EUR", 350000)]),
-    (118, "IT support services",
-     dict(M="Service provider", O="Service recipient", Q="TNMM", S="Net Cost Plus Margin", U="Cost plus 7%", W="Yes", Y="Service provider"),
-     [("DSB", "DPB", "EUR", 180000), ("DSB", "DRB", "EUR", 60000)]),
-    (149, "Contract research and development",
-     dict(M="Contract R&D service provider", O="Principal", Q="TNMM", S="Net Cost Plus Margin", U="Cost plus 8%", W="Yes", Y="Contract R&D service provider"),
+    ("Provision of management services", TNMM(5), spread("DHB", 14, 125000)),
+    ("Sale of finished products", dict(M="Contract manufacturer", O="Limited risk distributor", Q="TNMM", S="Net Cost Plus Margin", U="Cost plus 6%", W="Yes", Y="Contract manufacturer"),
+     [("DPB", "DSB", "EUR", 12500000), ("DPB", "Dummy GmbH", "EUR", 4800000), ("DPB", "Dummy SAS", "EUR", 2100000)]),
+    ("Licence of trademarks", dict(M="Licensor", O="Licensee", Q="External CUP", S="N/a", U="Royalty 3% of net sales", W="No", Y="N/a"), spread("DIP", 6, 350000)),
+    ("IT support services", TNMM(7), spread("DIT", 12, 60000)),
+    ("Contract research and development", dict(M="Contract R&D service provider", O="Principal", Q="TNMM", S="Net Cost Plus Margin", U="Cost plus 8%", W="Yes", Y="Contract R&D service provider"),
      [("DRB", "DHB", "EUR", 2100000)]),
-    (180, "Purchase of raw materials",
-     dict(M="Entrepreneur", O="Contract manufacturer", Q="Internal CUP", S="N/a", U="Market price", W="No", Y="N/a"),
-     [("Dummy Ltd", "DPB", "GBP", 950000)]),
-    # Transactie 7 (voorbij het oude maximum van 6) met 12 regels: regels 11 en 12 staan in het ingeklapte deel
-    (211, "Recharge of shared office costs",
-     dict(M="Service provider", O="Service recipient", Q="TNMM", S="Net Cost Plus Margin", U="Cost plus 5%", W="Yes", Y="Service provider"),
-     [("DHB", f"Dummy Branch {i}", "EUR", 10000 + 1000 * i) for i in range(1, 13)]),
+    ("Purchase of raw materials", dict(M="Entrepreneur", O="Contract manufacturer", Q="Internal CUP", S="N/a", U="Market price", W="No", Y="N/a"),
+     [("Dummy Ltd", "DPB", "GBP", 950000), ("DPR", "DPB", "EUR", 1450000)]),
+    ("Recharge of shared office costs", TNMM(5), spread("DHB", 30, 10000)),  # alle 30 regels
+    ("Logistics services", TNMM(6), spread("DLB", 11, 85000)),
+    ("Distribution of finished products", dict(M="Entrepreneur", O="Limited risk distributor", Q="Resale Price Minus method", S="Gross margin", U="Gross margin 25%", W="Yes", Y="Limited risk distributor"),
+     [("DSB", f, "EUR", 1500000 + 250000 * i) for i, f in enumerate(FOREIGN)]),
+    ("Toll manufacturing of packaging", dict(M="Toll manufacturer", O="Principal", Q="Cost Plus Method", S="Gross mark-up", U="Cost plus 10% on direct costs", W="No", Y="N/a"),
+     [("DPK", "DPB", "EUR", 640000)]),
+    ("Engineering and maintenance services", TNMM(8), spread("DEB", 4, 220000)),
+    ("Marketing services", TNMM(6), spread("DMB", 20, 30000)),
+    ("Shared service centre services", TNMM(5), spread("DSV", 9, 45000)),
+    ("Lease of real estate", dict(M="Lessor", O="Lessee", Q="External CUP", S="N/a", U="Market rent", W="No", Y="N/a"), spread("DRE", 5, 180000)),
+    ("Joint development of new product line", dict(M="Entrepreneur", O="Entrepreneur", Q="Profit Split Method", S="N/a", U="Residual profit split 60/40", W="No", Y="N/a"),
+     [("DRB", "Dummy Inc.", "USD", 780000), ("DPB", "Dummy Inc.", "USD", 420000)]),
+    ("Central procurement services", TNMM(4), spread("DPR", 3, 95000)),
+    ("Retail support services", TNMM(5), spread("DSB", 2, 70000)),
+    ("Quality control services", TNMM(7), spread("DPB", 16, 15000)),
+    ("Recharge of insurance premiums", dict(M="Service provider", O="Service recipient", Q="Cost Plus Method", S="N/a", U="Cost plus 0% (pass-through)", W="No", Y="N/a"), spread("DHB", 8, 22000)),
+    ("Provision of HR services", TNMM(5), spread("DSV", 1, 140000)),
 ]
 
-# Financiële transacties: (startrij, letter, categorienaam, regels)
+# Financiële transacties per categorie (blok k = categorie k): (categorienaam, regels)
+LOAN = lambda lender, borrower, country, principal, rate, start, end, **kw: dict(
+    E=lender, G=borrower, I=country, K="EUR", M=round(principal * rate), O=principal, Q=rate, S=start, U=end,
+    W=kw.get("W", "Fixed"), Y=kw.get("Y", "Unsecured"), AA=kw.get("AA", "No"), AC=kw.get("AC", "BBB"),
+    AG=kw.get("AG", "Yes"), AI=kw.get("AI", "Working capital"), AK=kw.get("AK", "Lender"), AM=kw.get("AM", "Borrower"))
 FT = [
-    (26, "A", "Long-term intercompany loans", [
-        dict(E="DHB", G="DPB", I="Netherlands", K="EUR", M=225000, O=5000000, Q=0.045, S=date(2023, 1, 1), U=date(2030, 12, 31), W="Fixed", Y="Unsecured", AA="No", AC="BBB", AE="External CUP", AG="Yes", AI="Financing of new production line", AK="Lender", AM="Borrower"),
-        dict(E="DHB", G="DSB", I="Netherlands", K="EUR", M=96000, O=2400000, Q=0.04, S=date(2024, 7, 1), U=date(2029, 6, 30), W="Fixed", Y="Unsecured", AA="No", AC="BBB", AG="Yes", AI="Working capital", AK="Lender", AM="Borrower"),
-        dict(E="DHB", G="Dummy GmbH", I="Germany", K="EUR", M=150000, O=3000000, Q=0.05, S=date(2025, 3, 1), U=date(2032, 2, 28), W="Floating", Y="Secured", AA="Yes", AC="BBB-", AG="Yes", AI="Acquisition financing", AK="Lender", AM="Borrower"),
+    ("Long-term intercompany loans", [
+        LOAN("DHB", "DPB", "Netherlands", 5000000, 0.045, date(2023, 1, 1), date(2030, 12, 31), AI="Financing of new production line"),
+        LOAN("DHB", "DSB", "Netherlands", 2400000, 0.04, date(2024, 7, 1), date(2029, 6, 30)),
+        LOAN("DHB", "Dummy GmbH", "Germany", 3000000, 0.05, date(2025, 3, 1), date(2032, 2, 28), W="Floating", Y="Secured", AA="Yes", AC="BBB-", AI="Acquisition financing"),
+        LOAN("DFB", "DLB", "Netherlands", 1800000, 0.0475, date(2025, 1, 1), date(2031, 12, 31), AI="Purchase of warehouse equipment"),
+        LOAN("DFB", "DRE", "Netherlands", 7500000, 0.0425, date(2022, 6, 1), date(2034, 5, 31), Y="Secured", AI="Purchase of office building"),
     ]),
-    (57, "B", "Cash pool (zero balancing)", [
-        dict(E="DHB", G="DPB", I="Netherlands", K="EUR", M=12500, O=1000000, Q=0.0125, S=date(2025, 1, 1), U=date(2025, 12, 31), W="Floating", Y="Unsecured", AA="No", AC="A-", AE="External CUP", AG="Yes", AI="Short-term liquidity", AK="Cash Pool Leader", AM="Borrower"),
-        dict(E="DHB", G="DSB", I="Netherlands", K="EUR", M=6250, O=500000, Q=0.0125, S=date(2025, 1, 1), U=date(2025, 12, 31), W="Floating", Y="Unsecured", AA="No", AC="A-", AG="Yes", AI="Short-term liquidity", AK="Cash Pool Leader", AM="Borrower"),
+    ("Cash pool (zero balancing)", [
+        LOAN("DFB", a, "Netherlands", 250000 + 50000 * i, 0.0125, date(2025, 1, 1), date(2025, 12, 31), W="Floating", AC="A-", AI="Short-term liquidity", AK="Cash Pool Leader")
+        for i, a in enumerate([a for a in ABBR if a != "DFB"])
+    ]),  # 14 deelnemers: regels 11-14 in het ingeklapte deel
+    ("Parent company guarantee", [
+        LOAN("DHB", "DPB", "Netherlands", 3000000, 0.005, date(2025, 1, 1), date(2027, 12, 31), AI="Guarantee for bank facility", AK="Guarantor", AM="Guarantee"),
+        LOAN("DHB", "DSB", "Netherlands", 1500000, 0.006, date(2025, 4, 1), date(2028, 3, 31), AI="Guarantee for lease obligations", AK="Guarantor", AM="Guarantee"),
     ]),
-    (88, "C", "Parent company guarantee", [
-        dict(E="DHB", G="DPB", I="Netherlands", K="EUR", M=15000, O=3000000, Q=0.005, S=date(2025, 1, 1), U=date(2027, 12, 31), W="Fixed", Y="Unsecured", AA="No", AC="BBB", AE="External CUP", AG="Yes", AI="Guarantee for bank facility", AK="Guarantor", AM="Guarantee"),
+    ("Short-term intercompany loans", [
+        LOAN("DFB", ["DPB", "DSB", "DRB", "DLB", "DIT"][i % 5], "Netherlands", 100000 + 25000 * i, 0.035 + 0.0005 * (i % 6), date(2025, 1 + i % 12, 1), date(2025, 12, 31), AI="Bridge financing")
+        for i in range(30)
+    ]),  # alle 30 regels
+    ("Revolving credit facility", [
+        LOAN("DFB", "Dummy SAS", "France", 4000000, 0.052, date(2024, 1, 1), date(2028, 12, 31), W="Floating", AI="Revolving credit facility"),
+        LOAN("DFB", "Dummy S.r.l.", "Italy", 2500000, 0.055, date(2025, 1, 1), date(2029, 12, 31), W="Floating", AI="Revolving credit facility"),
+        LOAN("DFB", "Dummy Sp. z o.o.", "Poland", 1200000, 0.061, date(2025, 7, 1), date(2028, 6, 30), W="Floating", AC="BB+", AI="Revolving credit facility"),
+    ]),
+    ("Subordinated shareholder loan", [
+        LOAN("DHB", "Dummy Inc.", "United States", 6000000, 0.072, date(2023, 9, 1), date(2033, 8, 31), AA="Yes", AC="BB", AG="No", AI="Expansion in the United States"),
     ]),
 ]
 
-# Benchmarks per transactie (blokken elke 29 rijen vanaf rij 13)
+# Benchmarks per IC-transactie (blokken elke 29 rijen vanaf rij 13); None = niet uitgevoerd
+def bench(year, n, mx, q3, med, q1, mn, years, adj="No"):
+    return dict(performed="Yes", year=year, n=n, mx=mx, q3=q3, med=med, q1=q1, mn=mn, years=years, adj=adj)
+
+
 BENCH = {
-    1: dict(performed="Yes", year=2024, n=24, mx=0.142, q3=0.081, med=0.052, q1=0.031, mn=0.004, years="2021-2023", adj="No"),
-    2: dict(performed="Yes", year=2023, n=18, mx=0.118, q3=0.072, med=0.055, q1=0.038, mn=0.011, years="2020-2022", adj="No"),
-    3: dict(performed="No"),
-    4: dict(performed="Yes", year=2025, n=31, mx=0.155, q3=0.09, med=0.068, q1=0.045, mn=0.012, years="2022-2024", adj="Yes"),
-    5: dict(performed="Yes", year=2024, n=15, mx=0.21, q3=0.12, med=0.085, q1=0.06, mn=0.02, years="2021-2023", adj="No"),
-    6: dict(performed="No"),
-    7: dict(performed="Yes", year=2025, n=20, mx=0.13, q3=0.075, med=0.05, q1=0.035, mn=0.01, years="2022-2024", adj="No"),
+    1: bench(2024, 24, 0.142, 0.081, 0.052, 0.031, 0.004, "2021-2023"),
+    2: bench(2023, 18, 0.118, 0.072, 0.055, 0.038, 0.011, "2020-2022"),
+    4: bench(2025, 31, 0.155, 0.09, 0.068, 0.045, 0.012, "2022-2024", "Yes"),
+    5: bench(2024, 15, 0.21, 0.12, 0.085, 0.06, 0.02, "2021-2023"),
+    7: bench(2025, 20, 0.13, 0.075, 0.05, 0.035, 0.01, "2022-2024"),
+    8: bench(2025, 22, 0.14, 0.085, 0.061, 0.04, 0.008, "2022-2024"),
+    9: bench(2024, 12, 0.36, 0.29, 0.24, 0.2, 0.11, "2021-2023"),
+    11: bench(2025, 17, 0.16, 0.11, 0.082, 0.055, 0.015, "2022-2024", "Yes"),
+    12: bench(2024, 26, 0.12, 0.074, 0.058, 0.041, 0.009, "2021-2023"),
+    13: bench(2025, 33, 0.1, 0.068, 0.049, 0.032, 0.006, "2022-2024"),
+    16: bench(2025, 14, 0.09, 0.06, 0.045, 0.03, 0.01, "2022-2024"),
+    17: bench(2024, 19, 0.11, 0.07, 0.05, 0.035, 0.012, "2021-2023"),
+    18: bench(2025, 21, 0.15, 0.095, 0.072, 0.05, 0.014, "2022-2024"),
+    20: bench(2025, 28, 0.105, 0.065, 0.049, 0.033, 0.007, "2022-2024"),
+}
+# Benchmarks per categorie financiële transacties (blokken elke 29 rijen vanaf rij 596)
+FT_BENCH = {
+    1: bench(2025, 42, 0.071, 0.056, 0.047, 0.039, 0.028, "2024-2025"),
+    2: bench(2025, 15, 0.024, 0.017, 0.013, 0.01, 0.006, "2025"),
+    3: bench(2024, 11, 0.009, 0.0065, 0.0052, 0.0041, 0.002, "2023-2024"),
+    4: bench(2025, 37, 0.052, 0.041, 0.037, 0.033, 0.022, "2025"),
+    5: bench(2025, 25, 0.069, 0.06, 0.054, 0.049, 0.035, "2024-2025", "Yes"),
+    # categorie 6 (achtergestelde lening): geen benchmark
 }
 
 
+def ic_first_row(k):
+    return 25 + (k - 1) * 31
+
+
+def ft_first_row(k):
+    return 26 + (k - 1) * 31
+
+
+def put_bench(bm, q, b):
+    """Antwoorden van een benchmarkblok; q = rij van vraag 1 ('Has a benchmark study been performed')."""
+    vals = {f"G{q + 2}": "year", f"E{q + 8}": "n", f"E{q + 10}": "mx", f"E{q + 12}": "q3", f"E{q + 14}": "med",
+            f"E{q + 16}": "q1", f"E{q + 18}": "mn", f"G{q + 20}": "years", f"G{q + 22}": "adj"}
+    bm[f"G{q}"] = b["performed"] if b else "No"
+    for ref, key in vals.items():
+        bm[ref] = b.get(key, CLEAR) if b else CLEAR
+
+
 def build_cells():
+    intro = DATA["intro"]
+    for i, (name, abbr, activity) in enumerate(ENTITIES):
+        intro[f"D{24 + i}"], intro[f"E{24 + i}"] = name, abbr
+        intro[f"C{46 + i}"], intro[f"D{46 + i}"] = name, activity  # C = formule =D24.. (uitkomst)
+    for i, (name, web) in enumerate(COMPETITORS):
+        intro[f"C{70 + i}"], intro[f"D{70 + i}"] = name, web
+    for i, (dept, fte) in enumerate(HEADCOUNT):
+        intro[f"C{83 + i}"], intro[f"D{83 + i}"] = dept, fte
+    intro["D99"] = sum(f for _, f in HEADCOUNT)  # uitkomst van SUM(D83:D97)
+
     ic = DATA["ic"]
-    for k, (start, name, attrs, lines) in enumerate(IC, 1):
+    ic["G14"] = len(IC)
+    for k, (name, attrs, lines) in enumerate(IC, 1):
+        start = ic_first_row(k)
+        assert len(lines) <= 30, name
         ic[f"C{start}"] = name
         if k > 1:
             ic[f"B{start}"] = k  # uitkomst van IF($G$14>=k,k,"")
@@ -151,8 +248,13 @@ def build_cells():
             r = start + i
             ic[f"E{r}"], ic[f"G{r}"], ic[f"I{r}"], ic[f"K{r}"] = s, b, cur, ("plain", amt)
     ft = DATA["ft"]
-    for start, letter, catname, lines in FT:
+    ft["G15"] = len(FT)
+    for k, (catname, lines) in enumerate(FT, 1):
+        start, letter = ft_first_row(k), chr(64 + k)
+        assert len(lines) <= 30, catname
         ft[f"C{start}"] = catname
+        ft[f"AE{start}"] = "External CUP"
+        ft[f"B{start}"] = f"{letter}1"  # uitkomst van IF($G$15>=k,"A1","")
         for i, line in enumerate(lines):
             r = start + i
             if i > 0:
@@ -161,16 +263,15 @@ def build_cells():
                 ft[f"{col}{r}"] = serial(v) if isinstance(v, date) else v
     bm = DATA["bm"]
     for k in range(1, len(IC) + 1):
-        s = 13 + 29 * (k - 1)
-        name = IC[k - 1][1]
-        bm[f"B{s + 1}"] = k
-        bm[f"C{s + 1}"] = name
-        b = BENCH[k]
-        bm[f"G{s + 3}"] = b["performed"]
-        vals = {f"G{s + 5}": "year", f"E{s + 11}": "n", f"E{s + 13}": "mx", f"E{s + 15}": "q3", f"E{s + 17}": "med",
-                f"E{s + 19}": "q1", f"E{s + 21}": "mn", f"G{s + 23}": "years", f"G{s + 25}": "adj"}
-        for ref, key in vals.items():
-            bm[ref] = b.get(key, CLEAR)
+        s = 13 + 29 * (k - 1) + 1
+        bm[f"B{s}"] = k  # uitkomst van ='Intercompany Transactions'!B..
+        bm[f"C{s}"] = IC[k - 1][0]
+        put_bench(bm, s + 2, BENCH.get(k))
+    for k in range(1, len(FT) + 1):
+        s = 596 + 29 * (k - 1)
+        bm[f"B{s}"] = FT[k - 1][0]  # uitkomst van ='Financial Transactions'!C..
+        bm[f"B{s + 1}"] = f"{chr(64 + k)}1"  # uitkomst van ='Financial Transactions'!B..
+        put_bench(bm, s + 3, FT_BENCH.get(k))
 
 
 # ---------------------------------------------------------------------------
