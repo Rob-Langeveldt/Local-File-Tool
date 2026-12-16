@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseClientDataSheet } from "../parse";
-import { assignKeys } from "../match";
+import { assignKeys, linkIcTransactions, matchingFromKeys } from "../match";
 import { buildFixture, DEFAULT_FT, DEFAULT_IC } from "./fixture";
 
 const errors = (r: Awaited<ReturnType<typeof parseClientDataSheet>>) => r.report.items.filter((i) => i.severity === "error");
@@ -143,5 +143,34 @@ describe("transacties herkennen bij een nieuwe import of nieuw jaar", () => {
     expect(next.financialTransactions.slice(0, 3).map((f) => f.key)).toEqual(prev.financialTransactions.map((f) => f.key));
     expect(m.ftNew).toEqual(["B2 DH1 → DO3"]);
     expect(m.ftGone).toEqual([]);
+  });
+  it("herkent alleen op naam (zonder hoofdletter- en spatieverschil) en laat met de hand koppelen", async () => {
+    let n = 0;
+    const key = () => `k${++n}`;
+    const prev = (await parseClientDataSheet(await buildFixture())).data!;
+    assignKeys(prev, null, key);
+    // Zelfde volgorde, maar transactie 3 heeft een andere naam en transactie 1 alleen andere hoofdletters/spaties.
+    const ic = DEFAULT_IC.map((t, i) =>
+      i === 0 ? { ...t, name: `  ${t.name.toUpperCase()}  ` } : t.name === "Licence of trademarks" ? { ...t, name: "Licence of brand names" } : t,
+    );
+    const next = (await parseClientDataSheet(await buildFixture({ icTransactions: ic }))).data!;
+    const m = assignKeys(next, prev, key);
+    expect(m.icNew).toEqual(["3. Licence of brand names"]);
+    expect(m.icGone).toEqual(["3. Licence of trademarks"]);
+    expect(next.icTransactions[0].key).toBe(prev.icTransactions[0].key);
+    const renamed = next.icTransactions.find((t) => t.name === "Licence of brand names")!;
+    const old = prev.icTransactions.find((t) => t.name === "Licence of trademarks")!;
+    expect(linkIcTransactions(next, prev, new Map([[renamed.key, old.key]]))).toBe(1);
+    expect(renamed.key).toBe(old.key);
+    const after = matchingFromKeys(next, prev, m);
+    expect(after.icNew).toEqual([]);
+    expect(after.icGone).toEqual([]);
+    // Een sleutel die al in gebruik is, wordt niet nog een keer gekoppeld.
+    expect(linkIcTransactions(next, prev, new Map([[next.icTransactions[1].key, old.key]]))).toBe(0);
+  });
+  it("waarschuwt bij dubbele transactienamen", async () => {
+    const ic = [DEFAULT_IC[0], { ...DEFAULT_IC[1], name: DEFAULT_IC[0].name.toLowerCase() }];
+    const r = await parseClientDataSheet(await buildFixture({ icTransactions: ic }));
+    expect(r.report.items.some((i) => /dezelfde naam/.test(i.message))).toBe(true);
   });
 });

@@ -4,7 +4,10 @@ import type { ClientData, FinancialTransaction, IcTransaction, ImportReport } fr
  * Geeft elke transactie een vaste sleutel. Bij een nieuwe import (of na een
  * roll-forward) wordt een transactie die al bestond herkend, zodat teksten die
  * aan die transactie hangen behouden blijven. Herkenning:
- *  - intercompany: op transactienaam, anders op volgnummer;
+ *  - intercompany: op transactienaam (hoofdletters, spaties en leestekens tellen niet
+ *    mee); alleen een transactie zonder naam op volgnummer (Rob, 16 dec). Een
+ *    gewijzigde naam is dus een nieuwe transactie; in het controleverslag kan de
+ *    gebruiker die met de hand aan een verdwenen transactie koppelen;
  *  - financieel: op categorie + geldgever + geldnemer + valuta, anders op code.
  */
 export function assignKeys(
@@ -15,7 +18,7 @@ export function assignKeys(
   const ic = matchList<IcTransaction>(
     data.icTransactions,
     previous?.icTransactions ?? [],
-    [(t) => (t.name ? `n:${norm(t.name)}` : null), (t) => `#:${t.number}`],
+    [(t) => (transactionNameKey(t.name) ? `n:${transactionNameKey(t.name)}` : `#:${t.number}`)],
     newKey,
   );
   const ft = matchList<FinancialTransaction>(
@@ -27,7 +30,6 @@ export function assignKeys(
     ],
     newKey,
   );
-  const icLabel = (t: IcTransaction) => `${t.number}. ${t.name ?? "(zonder naam)"}`;
   const ftLabel = (f: FinancialTransaction) => `${f.code} ${f.lender ?? "?"} → ${f.borrower ?? "?"}`;
   return {
     icNew: ic.added.map(icLabel),
@@ -36,6 +38,46 @@ export function assignKeys(
     ftNew: ft.added.map(ftLabel),
     ftMatched: ft.matched.map(ftLabel),
     ftGone: ft.gone.map(ftLabel),
+  };
+}
+
+/** Vergelijkingssleutel voor een transactienaam: "Management fee" = "management  fee ". */
+export function transactionNameKey(name: string | null | undefined): string {
+  return norm(name);
+}
+
+export const icLabel = (t: IcTransaction) => `${t.number}. ${t.name ?? "(zonder naam)"}`;
+
+/**
+ * Handmatige koppeling vanuit het controleverslag: nieuwe IC-transactie (sleutel in
+ * de import) krijgt de sleutel van een verdwenen transactie, zodat haar teksten
+ * meegaan. Geeft het aantal gelegde koppelingen terug; ongeldige keuzes worden genegeerd.
+ */
+export function linkIcTransactions(data: ClientData, previous: ClientData | null, links: Map<string, string>): number {
+  const prevKeys = new Set((previous?.icTransactions ?? []).map((t) => t.key));
+  const used = new Set(data.icTransactions.map((t) => t.key));
+  let n = 0;
+  for (const t of data.icTransactions) {
+    const target = links.get(t.key);
+    if (!target || prevKeys.has(t.key) || !prevKeys.has(target) || used.has(target)) continue;
+    used.delete(t.key);
+    t.key = target;
+    used.add(target);
+    n++;
+  }
+  return n;
+}
+
+/** Vergelijking opnieuw bepalen uit de sleutels (na handmatig koppelen). */
+export function matchingFromKeys(data: ClientData, previous: ClientData | null, ft: NonNullable<ImportReport["matching"]>): NonNullable<ImportReport["matching"]> {
+  const prev = previous?.icTransactions ?? [];
+  const prevKeys = new Set(prev.map((t) => t.key));
+  const keys = new Set(data.icTransactions.map((t) => t.key));
+  return {
+    ...ft,
+    icNew: data.icTransactions.filter((t) => !prevKeys.has(t.key)).map(icLabel),
+    icMatched: data.icTransactions.filter((t) => prevKeys.has(t.key)).map(icLabel),
+    icGone: prev.filter((t) => !keys.has(t.key)).map(icLabel),
   };
 }
 

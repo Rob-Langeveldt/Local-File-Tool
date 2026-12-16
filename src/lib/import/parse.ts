@@ -1,3 +1,4 @@
+import { transactionNameKey } from "./match";
 import ExcelJS, { type Worksheet } from "exceljs";
 import JSZip from "jszip";
 import {
@@ -487,6 +488,15 @@ function parseIc(ws: Worksheet, ctx: Ctx): IcTransaction[] {
 
   const numbers = out.map((t) => t.number);
   if (new Set(numbers).size !== numbers.length) ctx.add("warning", sheet, "Er komen dubbele transactienummers voor.");
+  // Teksten worden op transactienaam herkend (Rob, 16 dec): een naam mag maar één keer voorkomen.
+  const seen = new Map<string, number>();
+  for (const t of out) {
+    const n = transactionNameKey(t.name);
+    if (!n) continue;
+    if (seen.has(n)) {
+      ctx.add("warning", sheet, `Transacties ${seen.get(n)} en ${t.number} hebben dezelfde naam ('${t.name}'). Teksten worden op naam gekoppeld; geef ze in de sheet elk een eigen naam.`);
+    } else seen.set(n, t.number);
+  }
   if (declared !== null && declared !== out.length) {
     ctx.add("warning", sheet, `Opgegeven aantal transacties is ${declared}, gevonden met inhoud: ${out.length}.`);
   }

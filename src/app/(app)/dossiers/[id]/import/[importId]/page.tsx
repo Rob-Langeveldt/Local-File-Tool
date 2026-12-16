@@ -2,10 +2,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { Alert, Button, Card } from "@/components/ui";
+import { Alert, Button, Card, Select } from "@/components/ui";
+import { readClientData } from "@/lib/import/load";
 import { formatDateTime } from "@/lib/format";
 import type { ImportReport } from "@/lib/import/schema";
-import { applyImport, discardImport } from "../../import-actions";
+import { applyImport, discardImport, linkImportTransactions } from "../../import-actions";
 
 const TONE = { error: "error", warning: "warning", info: "info" } as const;
 const LABEL = { error: "Fout", warning: "Let op", info: "Info" } as const;
@@ -18,11 +19,27 @@ export default async function ImportReviewPage({ params, searchParams }: PagePro
 
   const { data: imp } = await supabase
     .from("imports")
-    .select("id, dossier_id, file_name, file_size, status, report, created_at, applied_at")
+    .select("id, dossier_id, file_name, file_size, status, report, parsed, created_at, applied_at")
     .eq("id", importId)
     .eq("dossier_id", id)
-    .maybeSingle<{ id: string; dossier_id: string; file_name: string; file_size: number; status: string; report: ImportReport; created_at: string; applied_at: string | null }>();
+    .maybeSingle<{ id: string; dossier_id: string; file_name: string; file_size: number; status: string; report: ImportReport; parsed: unknown; created_at: string; applied_at: string | null }>();
   if (!imp) notFound();
+
+  // Nieuwe en verdwenen IC-transacties, om ze met de hand te kunnen koppelen (bijv. na een naamswijziging).
+  let unmatchedNew: { key: string; label: string }[] = [];
+  let unmatchedOld: { key: string; label: string }[] = [];
+  if (imp.status === "pending") {
+    const incoming = readClientData(imp.parsed);
+    const { data: cur } = await supabase.from("dossier_data").select("data").eq("dossier_id", id).maybeSingle();
+    const current = cur ? readClientData(cur.data) : null;
+    if (incoming && current) {
+      const curKeys = new Set(current.icTransactions.map((t) => t.key));
+      const inKeys = new Set(incoming.icTransactions.map((t) => t.key));
+      const label = (t: { number: number; name: string | null }) => `${t.number}. ${t.name ?? "(zonder naam)"}`;
+      unmatchedNew = incoming.icTransactions.filter((t) => !curKeys.has(t.key)).map((t) => ({ key: t.key, label: label(t) }));
+      unmatchedOld = current.icTransactions.filter((t) => !inKeys.has(t.key)).map((t) => ({ key: t.key, label: label(t) }));
+    }
+  }
 
   let holdsLock = false;
   if (user.canEdit) {
@@ -69,6 +86,34 @@ export default async function ImportReviewPage({ params, searchParams }: PagePro
             <List title="Herkend" items={[...m.icMatched, ...m.ftMatched]} />
             <List title="Niet meer in de sheet" items={[...m.icGone, ...m.ftGone]} warn />
           </div>
+        </Card>
+      ) : null}
+
+      {imp.status === "pending" && holdsLock && unmatchedNew.length && unmatchedOld.length ? (
+        <Card title="Met de hand koppelen">
+          <p className="mb-3 text-sm text-gray-600">
+            Transacties worden op naam herkend. Is een transactie alleen van naam veranderd (bijvoorbeeld een tikfout
+            hersteld)? Koppel hem dan hier aan de transactie van vorig jaar, dan blijven de teksten behouden. Laat
+            &lsquo;Nieuwe transactie&rsquo; staan als het echt een andere transactie is.
+          </p>
+          <form action={linkImportTransactions} className="flex flex-col gap-2 text-sm">
+            <input type="hidden" name="dossierId" value={id} />
+            <input type="hidden" name="importId" value={imp.id} />
+            {unmatchedNew.map((t) => (
+              <label key={t.key} className="flex flex-col gap-1 md:flex-row md:items-center md:gap-3">
+                <span className="md:w-80">{t.label}</span>
+                <Select name={`link:${t.key}`} defaultValue="">
+                  <option value="">Nieuwe transactie</option>
+                  {unmatchedOld.map((o) => (
+                    <option key={o.key} value={o.key}>Zelfde als: {o.label}</option>
+                  ))}
+                </Select>
+              </label>
+            ))}
+            <div>
+              <Button type="submit" variant="secondary">Koppelingen opslaan</Button>
+            </div>
+          </form>
         </Card>
       ) : null}
 
