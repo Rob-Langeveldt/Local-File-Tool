@@ -105,7 +105,8 @@ repository.
 Client data sheet versie 15 dec 2026 (Rob): landcel D17 op het introtabblad
 (keuzelijst met de landen uit `src/lib/texts/countries.ts` plus "Other"), 20
 intercompany- en 20 financiële transacties (aantal in G14 resp. G15), elk 30
-regels waarvan 20 ingeklapt, en 20 benchmarkblokken. Ombouwen van het sjabloon:
+regels waarvan 20 ingeklapt, en 20 benchmarkblokken per soort (IC per transactie,
+financieel per categorie A-T). Ombouwen van het sjabloon:
 `python3 -I scripts/extend_client_sheet.py <sjabloon.xlsx> <nieuw.xlsx>`;
 dummy maken: `python3 -I scripts/make_dummy_sheet.py <nieuw.xlsx> <dummy.xlsx>`.
 Komt er een land bij in `countries.ts`, draai het ombouwscript dan opnieuw op

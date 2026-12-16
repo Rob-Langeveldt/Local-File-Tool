@@ -8,7 +8,9 @@ Bouwt Rob's client data sheet om naar de versie van 15 dec 2026:
   regels; regels 11-30 ingeklapt onder een plusje.
 - Tab "Financial Transactions": 20 categorieën A-T (aantal in G15), elk 30
   regels; regels 11-30 ingeklapt.
-- Tab "Benchmark study": blokken voor transactie 7-20 toegevoegd (na blok 6).
+- Tab "Benchmark study": blokken voor transactie 7-20 toegevoegd (na blok 6);
+  financiële benchmarkblokken: één per categorie A-T (in het sjabloon verwezen
+  ze alle tien naar categorie A).
 - Tab "Dropdown data": lijsten 0-20 (aantal transacties) en landen.
 
 Alles gebeurt rechtstreeks in de XML, zodat opmaak, beveiliging, dropdowns en
@@ -339,10 +341,58 @@ def build_bm(xml):
         return pat.sub(sub, xml, count=1)
     xml = add_sqref(xml, "'Dropdown data'!$B$38:$B$40", [f"G{s + 3}" for s in starts])
     xml = add_sqref(xml, "'Dropdown data'!$B$76:$B$78", [f"G{s + 25}" for s in starts])
+    xml, ft_starts = build_bm_ft(xml, add)
+    xml = add_sqref(xml, "'Dropdown data'!$B$38:$B$40", [f"G{s + 3}" for s in ft_starts])
+    xml = add_sqref(xml, "'Dropdown data'!$B$76:$B$78", [f"G{s + 25}" for s in ft_starts])
+    last = ft_starts[-1] + BM_SIZE - 1
     dim = re.search(r'<dimension ref="([A-Z]+\d+):([A-Z]+)(\d+)"/>', xml)
     if dim:
-        xml = set_dimension(xml, f"{dim.group(1)}:{dim.group(2)}{int(dim.group(3)) + add}")
+        xml = set_dimension(xml, f"{dim.group(1)}:{dim.group(2)}{last}")
     return xml, at, add
+
+
+# Benchmarkblokken financiële transacties: één blok per categorie A-T
+BM_FT_FIRST, BM_FT_OLD = 190, 10   # eerste blok (naamrij) en aantal in het sjabloon
+
+
+def copy_row(row_xml, by):
+    m = ROW_RE.match(row_xml)
+    r = int(m.group(1)) + by
+    if m.group(3) is None:
+        return f'<row r="{r}"{m.group(2)}/>'
+    inner = re.sub(r'<c r="([A-Z]+)(\d+)"', lambda c: f'<c r="{c.group(1)}{int(c.group(2)) + by}"', m.group(3))
+    return f'<row r="{r}"{m.group(2)}>{inner}</row>'
+
+
+def build_bm_ft(xml, add):
+    first = BM_FT_FIRST + add
+    last_old = first + (BM_FT_OLD - 1) * BM_SIZE
+    start = xml.index("<sheetData>") + len("<sheetData>")
+    end = xml.index("</sheetData>")
+    rows = list(ROW_RE.finditer(xml[start:end]))
+    out = []
+    block10 = []
+    for m in rows:
+        r = int(m.group(1))
+        x = m.group(0)
+        if r >= first:
+            x = clear_inputs(x)  # restwaarden van eerdere dossiers
+        if last_old <= r < last_old + BM_SIZE:
+            block10.append(x)
+        out.append(x)
+    for j in range(1, N_TX - BM_FT_OLD + 1):
+        out.extend(copy_row(x, j * BM_SIZE) for x in block10)
+    xml = xml[:start] + "".join(out) + xml[end:]
+    starts = [first + (k - 1) * BM_SIZE for k in range(1, N_TX + 1)]
+    for k, s in enumerate(starts, 1):
+        ftr = ft_first_row(k)
+        for ref, target in ((f"B{s}", f"C{ftr}"), (f"B{s + 1}", f"B{ftr}")):
+            xml = re.sub(r'<c r="%s"([^>]*?)(?: t="\w+")?>(?:<f>[^<]*</f>)?(?:<v>[^<]*</v>|<v/>)?</c>' % ref,
+                         lambda m: f'<c r="{ref}"{re.sub(chr(32) + "t=" + chr(34) + "[a-z]+" + chr(34), "", m.group(1))} t="str"><f>\'Financial Transactions\'!{target}</f><v></v></c>', xml)
+    new_merges = "".join(f'<mergeCell ref="E{s + 1}:F{s + 1}"/>' for s in starts[BM_FT_OLD:])
+    xml = xml.replace("</mergeCells>", new_merges + "</mergeCells>")
+    xml = re.sub(r'<mergeCells count="\d+">', lambda m: f'<mergeCells count="{xml.count("<mergeCell ref=")}">', xml)
+    return xml, starts
 
 
 # ---------------------------------------------------------------------------
