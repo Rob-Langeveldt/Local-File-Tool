@@ -569,7 +569,23 @@ def build_dd(xml, names):
     return xml
 
 
-def main(src, dst):
+def flatten_outline(xml):
+    """Groeperingen weghalen en alle gegroepeerde regels tonen.
+
+    Excel staat uitklappen (plusjes) op een beveiligd blad niet toe; de
+    instelling EnableOutlining wordt niet in het bestand bewaard. Met deze
+    optie blijven de bladen beveiligd en zijn alle regels zichtbaar.
+    """
+    def fix(m):
+        a = m.group(2)
+        if not re.search(r'\s(outlineLevel|collapsed)="\d"', a):
+            return m.group(0)
+        return f'<row r="{m.group(1)}"' + re.sub(r'\s(hidden|outlineLevel|collapsed)="\d"', "", a) + ">"
+    xml = re.sub(r'<row r="(\d+)"([^>]*)>', fix, xml)
+    return re.sub(r'\s*outlineLevelRow="\d"', "", xml)
+
+
+def main(src, dst, plusjes=True):
     zin = zipfile.ZipFile(src)
     infos = [i for i in zin.infolist() if i.filename != "xl/calcChain.xml"]
     files = {i.filename: zin.read(i.filename) for i in infos}
@@ -579,11 +595,17 @@ def main(src, dst):
     names = countries()
     x["intro"] = build_intro(x["intro"], len(names))
     x["intro"] = build_intro_tables(x["intro"])
+    # Uitklappen op het beveiligde intro-blad toestaan, net als op de IC-tab:
+    # 'Rijen opmaken' toestaan (formatRows="0"); het wachtwoord blijft gelijk.
+    x["intro"] = re.sub(r'(<sheetProtection (?![^>]*formatRows)[^>]*?)(\s*/>)', r'\1 formatRows="0"\2', x["intro"], count=1)
     x["ic"], ic_last = build_ic(x["ic"], g14)
     x["ft"], _ = build_ft(x["ft"], g15)
     # Kolom C (transactienaam) breder (Rob, 16 dec)
     x["ic"] = widen_col(x["ic"], 3, "48.7109375")
     x["ft"] = widen_col(x["ft"], 3, "48.7109375")
+    if not plusjes:
+        for k in ("intro", "ic", "ft"):
+            x[k] = flatten_outline(x[k])
     x["bm"], _, _ = build_bm(x["bm"])
     x["dd"] = build_dd(x["dd"], names)
     for k, v in SHEET.items():
@@ -604,4 +626,5 @@ def main(src, dst):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2])
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    main(args[0], args[1], plusjes="--zonder-plusjes" not in sys.argv)
