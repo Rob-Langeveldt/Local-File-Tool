@@ -10,7 +10,7 @@ export function LoginForm() {
     <form action={action} className="flex flex-col gap-4">
       {state.error ? <Alert tone="error">{state.error}</Alert> : null}
       <Field label="E-mailadres">
-        <Input name="email" type="email" autoComplete="username" required placeholder="naam@borgentax.nl" />
+        <Input name="email" type="email" autoComplete="username" required placeholder="naam@bedrijf.nl" />
       </Field>
       <Field label="Wachtwoord">
         <Input name="password" type="password" autoComplete="current-password" required />

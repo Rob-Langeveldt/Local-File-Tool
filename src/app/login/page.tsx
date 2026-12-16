@@ -15,7 +15,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
         {message ? <Alert tone="warning">{message}</Alert> : null}
         <LoginForm />
         <p className="text-xs text-gray-500">
-          Alleen voor medewerkers van Borgen Tax die door de beheerder zijn uitgenodigd.
+          Alleen voor gebruikers die door de beheerder zijn uitgenodigd.
         </p>
       </div>
     </AuthShell>

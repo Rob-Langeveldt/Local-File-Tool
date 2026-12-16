@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Borgen Tax · Local File",
-  description: "Transfer pricing Local File documentatie",
+  title: "TP-pro",
+  description: "TP-pro: transfer pricing Local File documentatie",
   robots: { index: false, follow: false },
 };
 

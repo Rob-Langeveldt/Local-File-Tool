@@ -48,8 +48,8 @@ export function MfaEnroll({ next }: { next: string }) {
       }
       const { data, error } = await supabase.auth.mfa.enroll({
         factorType: "totp",
-        friendlyName: "Borgen Local File",
-        issuer: "Borgen Tax Local File",
+        friendlyName: "TP-pro",
+        issuer: "TP-pro",
       });
       if (error || !data) {
         setError("Instellen lukt nu niet. Ververs de pagina of neem contact op met de beheerder.");

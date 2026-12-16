@@ -11,7 +11,7 @@ export function ResetForm() {
     <form action={action} className="flex flex-col gap-4">
       {state.message ? <Alert tone="success">{state.message}</Alert> : null}
       <Field label="E-mailadres">
-        <Input name="email" type="email" autoComplete="username" required placeholder="naam@borgentax.nl" />
+        <Input name="email" type="email" autoComplete="username" required placeholder="naam@bedrijf.nl" />
       </Field>
       <Button type="submit" disabled={pending}>Stuur herstellink</Button>
       <Link href="/login" className="text-center text-sm text-petrol underline">Terug naar inloggen</Link>

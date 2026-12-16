@@ -9,7 +9,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
       <header className="bg-petrol text-white">
         <div className="mx-auto flex max-w-6xl items-center gap-6 px-6 py-3">
           <Link href="/" className="text-lg font-bold tracking-widest">
-            BORGEN<span className="font-normal">TAX</span>
+            TP<span className="font-normal">-pro</span>
             <span className="ml-3 text-sm font-normal tracking-normal opacity-80">Local File</span>
           </Link>
           <nav className="flex gap-4 text-sm">

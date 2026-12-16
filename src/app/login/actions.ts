@@ -9,7 +9,7 @@ export async function signIn(_prev: FormState, formData: FormData): Promise<Form
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const password = String(formData.get("password") ?? "");
   if (!isAllowedEmail(email)) {
-    return { error: "Gebruik je e-mailadres van Borgen Tax." };
+    return { error: "Gebruik het e-mailadres waarmee je bent uitgenodigd." };
   }
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithPassword({ email, password });

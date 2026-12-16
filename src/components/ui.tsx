@@ -66,7 +66,7 @@ export function AuthShell({ title, children }: { title: string; children: ReactN
     <main className="flex flex-1 items-center justify-center p-6">
       <div className="w-full max-w-md">
         <p className="mb-6 text-center text-xl font-bold tracking-widest text-petrol">
-          BORGEN<span className="font-normal text-antraciet">TAX</span>
+          TP<span className="font-normal text-antraciet">-pro</span>
         </p>
         <Card title={title}>{children}</Card>
       </div>
