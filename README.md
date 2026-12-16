@@ -59,6 +59,9 @@ superuser is.
    *Reset password* naar de app wijzen:
    - Invite: `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=invite&next=/account/wachtwoord`
    - Reset: `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery&next=/account/wachtwoord`
+   Onderwerp en tekst (TP-pro): zie `supabase/templates/invite.html` (onderwerp
+   "Uitnodiging voor TP-pro") en `supabase/templates/recovery.html` (onderwerp
+   "Wachtwoord herstellen voor TP-pro").
 7. **Authentication > SMTP**: stel een eigen mailserver in (de ingebouwde
    Supabase-mail is beperkt tot een paar berichten per uur).
 8. **Vercel**: importeer deze repository (functieregio Dublin staat in `vercel.json`) en
