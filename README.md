@@ -114,6 +114,11 @@ regels (inklapbaar; intro- en FT-tab staan 'Rijen opmaken' toe zodat de plusjes
 op een beveiligd blad werken) en kolom C op IC/FT breder. De import leest de
 FT-benchmarks per categorie (`ftBenchmarks`); Word toont per financiële transactie
 de interkwartielrange van haar categorie en waarschuwt als de rente erbuiten valt.
+Sinds 16 dec (Rob): één paragraaf 6.3.x per FT-categorie; gelijksoortige leningen
+staan samen in één voorwaardentabel (één lening: de bekende label/waarde-tabel).
+De app waarschuwt als leningen binnen een categorie verschillen in methode, valuta,
+vast/variabel, zekerheid of achterstelling, en noemt per lening een rente buiten
+de range. Sectiesleutels: `ft:cat-<letter>.<deel>`.
 De dummy vult alle 20 IC-transacties, 6 FT-categorieën en ook ingeklapte regels.
 Komt er een land bij in `countries.ts`, draai het ombouwscript dan opnieuw op
 het oude sjabloon (of vul de lijst op tabblad Dropdown data, kolom D, aan).

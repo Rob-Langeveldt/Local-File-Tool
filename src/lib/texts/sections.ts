@@ -169,39 +169,78 @@ function icSections(data: ClientData, t: IcTransaction): SectionDef[] {
   return out;
 }
 
-function ftSections(data: ClientData, t: FinancialTransaction): SectionDef[] {
-  const p = `ft:${t.key}`;
-  const name = [t.categoryName ?? t.category, t.lender && t.borrower ? `${t.lender} → ${t.borrower}` : null].filter(Boolean).join(", ");
-  const values = { transactie: name || t.code, transactienummer: t.code };
+/** Financiële transacties per categorie (A, B, ...): gelijksoortige leningen worden samen behandeld (Rob, 16 dec). */
+export type FtCategory = { category: string; name: string; items: FinancialTransaction[] };
+
+export function ftCategories(data: ClientData | null | undefined): FtCategory[] {
+  const out: FtCategory[] = [];
+  for (const t of data?.financialTransactions ?? []) {
+    let c = out.find((x) => x.category === t.category);
+    if (!c) out.push((c = { category: t.category, name: t.categoryName ?? t.category, items: [] }));
+    c.items.push(t);
+  }
+  return out;
+}
+
+/** Voorwaarden die binnen één categorie gelijk horen te zijn; verschillen = mogelijk niet gelijksoortig. */
+const SIMILAR: [keyof FinancialTransaction, string][] = [
+  ["tpMethod", "methode"],
+  ["currency", "valuta"],
+  ["fixedFloating", "vast/variabel"],
+  ["secured", "zekerheid"],
+  ["subordinated", "achterstelling"],
+];
+
+function ftSections(data: ClientData, cat: FtCategory): SectionDef[] {
+  const p = `ft:cat-${cat.category.toLowerCase()}`;
+  const first = cat.items[0];
+  const many = cat.items.length > 1;
+  const values = { transactie: cat.name, transactienummer: cat.category };
   const v = { values };
+  const differs = SIMILAR.filter(([k]) => new Set(cat.items.map((t) => String(t[k] ?? ""))).size > 1).map(([, label]) => label);
   const out: SectionDef[] = [
-    H(`${p}.description`, "Achtergrond van de financiering", "Beschrijf waarom de financiering is verstrekt, hoe de groep investeringen financiert (mix van eigen en vreemd vermogen, senior/junior) en welke lening in deze paragraaf wordt geanalyseerd.", v),
-    S("std.ft.terms_intro", { key: `${p}.terms_intro`, ...v, tables: [{ kind: "ft_terms", ft: t.key }] }),
+    H(`${p}.description`, "Achtergrond van de financiering", many
+      ? `Beschrijf waarom de financiering is verstrekt, hoe de groep investeringen financiert (mix van eigen en vreemd vermogen, senior/junior) en welke ${cat.items.length} leningen in deze paragraaf samen worden geanalyseerd.`
+      : "Beschrijf waarom de financiering is verstrekt, hoe de groep investeringen financiert (mix van eigen en vreemd vermogen, senior/junior) en welke lening in deze paragraaf wordt geanalyseerd.", v),
+    S("std.ft.terms_intro", {
+      key: `${p}.terms_intro`,
+      ...v,
+      tables: [many ? { kind: "ft_category_terms", category: cat.category } : { kind: "ft_terms", ft: first.key }],
+      warning: differs.length
+        ? `De transacties in categorie ${cat.category} verschillen in ${differs.join(", ")}. Ze worden samen behandeld; controleer of ze echt gelijksoortig zijn, en zet ze anders in de sheet in een eigen categorie.`
+        : undefined,
+    }),
   ];
-  const set = ruleSetFor(t.tpMethod);
-  if (set === "internal_cup" || set === "external_cup" || /cup/i.test(t.tpMethod ?? "")) {
+  const method = first.tpMethod;
+  const set = ruleSetFor(method);
+  if (set === "internal_cup" || set === "external_cup" || /cup/i.test(method ?? "")) {
     out.push(S("std.ft.method_cup", { key: `${p}.method`, title: "Transfer Pricing Method selection", ...v }));
   } else {
     out.push(H(`${p}.method`, "Transfer Pricing Method selection", "Voor deze methode bestaat geen standaardtekst bij financiële transacties. Beschrijf de gekozen methode en waarom.", {
       ...v,
-      warning: `Methode in de sheet: ${t.tpMethod ?? "niet ingevuld"}. Alleen voor CUP is een standaardtekst beschikbaar.`,
+      warning: `Methode in de sheet: ${method ?? "niet ingevuld"}. Alleen voor CUP is een standaardtekst beschikbaar.`,
     }));
   }
   // Benchmark per categorie (client data sheet v2): tabel met de interkwartielrange.
-  const bench = ftBenchmarkFor(data, t);
-  if (yes(t.hasBenchmark) || bench) {
+  const bench = ftBenchmarkFor(data, first);
+  if (cat.items.some((t) => yes(t.hasBenchmark)) || bench) {
     out.push(S("std.ft.economic_intro", {
       key: `${p}.economic_intro`,
       title: "Economic Analysis",
       ...v,
-      tables: [{ kind: "ft_benchmark", ft: t.key }],
-      warning: !bench ? `In de sheet staat dat er een benchmark is, maar in het tabblad met benchmarks is die voor categorie ${t.category} niet als uitgevoerd ingevuld.` : undefined,
+      tables: [{ kind: "ft_benchmark", ft: first.key }],
+      warning: !bench ? `In de sheet staat dat er een benchmark is, maar in het tabblad met benchmarks is die voor categorie ${cat.category} niet als uitgevoerd ingevuld.` : undefined,
     }));
   } else out.push(H(`${p}.economic`, "Economic Analysis", "Er is volgens de sheet geen benchmark. Onderbouw de rente of vergoeding op een andere manier.", v));
   let warning: string | undefined;
-  if (bench && t.interestRate !== null && bench.lowerQuartile !== null && bench.upperQuartile !== null && (t.interestRate < bench.lowerQuartile - 1e-9 || t.interestRate > bench.upperQuartile + 1e-9)) {
+  if (bench && bench.lowerQuartile !== null && bench.upperQuartile !== null) {
+    const lo = bench.lowerQuartile;
+    const hi = bench.upperQuartile;
     const f = (x: number) => `${(x * 100).toFixed(2).replace(".", ",")}%`;
-    warning = `De rente (${f(t.interestRate)}) valt buiten de interkwartielrange van de benchmark voor categorie ${t.category} (${f(bench.lowerQuartile)} tot ${f(bench.upperQuartile)}). De standaardconclusie klopt dan niet; pas de tekst aan.`;
+    const outside = cat.items.filter((t) => t.interestRate !== null && (t.interestRate < lo - 1e-9 || t.interestRate > hi + 1e-9));
+    if (outside.length) {
+      warning = `${outside.length === 1 ? "De rente van" : "De rentes van"} ${outside.map((t) => `${t.code} (${f(t.interestRate!)})`).join(", ")} ${outside.length === 1 ? "valt" : "vallen"} buiten de interkwartielrange van de benchmark voor categorie ${cat.category} (${f(lo)} tot ${f(hi)}). De standaardconclusie geldt dan niet voor ${outside.length === 1 ? "die lening" : "die leningen"}; pas de tekst aan.`;
+    }
   }
   out.push(S("std.ft.conclusion", { key: `${p}.conclusion`, title: "Conclusion", ...v, warning }));
   return out;
@@ -410,10 +449,13 @@ export function buildSections(data: ClientData | null): SectionGroup[] {
   for (const t of data?.icTransactions ?? []) {
     groups.push({ id: `ic:${t.key}`, title: `6.3.${t.number} Transaction ${t.number}: ${t.name ?? ""}`.trim(), sections: icSections(data!, t) });
   }
-  // Financiële transacties nummeren door na de intercompany-transacties (6.3.7, 6.3.8, ...), elk als eigen transactie.
+  // Financiële transacties nummeren door na de intercompany-transacties (6.3.21, 6.3.22, ...): één paragraaf per
+  // categorie; gelijksoortige leningen staan samen in één paragraaf (Rob, 16 dec).
   const icCount = Math.max(0, data?.icTransactions.length ?? 0, ...(data?.icTransactions ?? []).map((t) => t.number));
-  (data?.financialTransactions ?? []).forEach((t, i) => {
-    groups.push({ id: `ft:${t.key}`, title: `6.3.${icCount + i + 1} Financial Transaction ${t.code}: ${t.categoryName ?? t.category}${t.lender && t.borrower ? ` (${t.lender} → ${t.borrower})` : ""}`, sections: ftSections(data!, t) });
+  ftCategories(data).forEach((c, i) => {
+    const t = c.items[0];
+    const detail = c.items.length > 1 ? ` (${c.items.length} transactions)` : t.lender && t.borrower ? ` (${t.lender} → ${t.borrower})` : "";
+    groups.push({ id: `ft:cat-${c.category.toLowerCase()}`, title: `6.3.${icCount + i + 1} Financial Transaction ${c.category}: ${c.name}${detail}`, sections: ftSections(data!, c) });
   });
 
   groups.push({

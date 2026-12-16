@@ -445,8 +445,8 @@ export async function buildDocx(input: BuildInput): Promise<Uint8Array> {
         icCount++;
         body.push(heading(3, `Transaction ${t.number}: ${t.name ?? ""}`.trim()));
       } else {
-        const t = input.data.financialTransactions.find((x) => `ft:${x.key}` === group.id)!;
-        body.push(heading(3, `Financial Transaction ${t.code}: ${t.categoryName ?? t.category}`));
+        const t = input.data.financialTransactions.find((x) => `ft:cat-${x.category.toLowerCase()}` === group.id)!;
+        body.push(heading(3, `Financial Transaction ${t.category}: ${t.categoryName ?? t.category}`));
       }
     }
     for (const def of group.sections) body.push(sectionXml(doc, input, group, def));

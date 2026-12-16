@@ -95,6 +95,9 @@ export const NO_BENCHMARK_TEXT =
   "The economic analysis relies on industry-standard or market-common practices to determine the percentage or rate under consideration. This method involves referencing prevailing or typical market values to make informed financial or economic assessments. The analysis is based on established industry norms, trends, or accepted standards rather than specific benchmark data, allowing for a pragmatic evaluation of the economic situation in alignment with prevailing market conditions.";
 
 
+/** Vervolgregel van dezelfde categorie: naam niet herhalen (zoals bij de IC-transacties). */
+const sameCategory = (all: FinancialTransaction[], i: number) => i > 0 && all[i - 1].category === all[i].category;
+
 function ftPolicy(t: FinancialTransaction): string {
   return t.interestRate === null ? "" : `${percent(t.interestRate)}${t.fixedFloating ? ` (${t.fixedFloating.toLowerCase()})` : ""}`;
 }
@@ -111,7 +114,7 @@ export function ftSummary(d: ClientData): TableModel {
   return {
     title: "Transfer Pricing summary on selected financial intercompany transactions",
     head: ["#", "Financial Transaction", "Transfer pricing method", "Transfer pricing policy"],
-    rows: d.financialTransactions.map((t) => [t.code, s(t.categoryName ?? t.category), s(t.tpMethod), ftPolicy(t)]),
+    rows: d.financialTransactions.map((t, i, all) => [t.code, sameCategory(all, i) ? BLANK : s(t.categoryName ?? t.category), s(t.tpMethod), ftPolicy(t)]),
   };
 }
 
@@ -132,7 +135,7 @@ export function ftVolumes(d: ClientData): TableModel {
   return {
     title: "Transfer Pricing summary on selected intercompany financial transactions",
     head: ["#", "Financial Transaction", "Lender/CPL/guarantor", "Borrower/guarantee", "Currency", "Transaction amount"],
-    rows: d.financialTransactions.map((t) => [t.code, s(t.categoryName ?? t.category), s(t.lender), s(t.borrower), s(t.currency), amount(t.amountOrInterest)]),
+    rows: d.financialTransactions.map((t, i, all) => [t.code, sameCategory(all, i) ? BLANK : s(t.categoryName ?? t.category), s(t.lender), s(t.borrower), s(t.currency), amount(t.amountOrInterest)]),
     numeric: [5],
   };
 }
@@ -190,7 +193,7 @@ export function ftBenchmark(d: ClientData, t: FinancialTransaction): TableModel 
   const b = ftBenchmarkFor(d, t);
   const name = s(t.categoryName ?? t.category);
   if (!b) return { title: `Interquartile range: ${name}`, head: [], rows: [], note: NO_BENCHMARK_TEXT };
-  return { ...benchmarkRange(b, "Interest rate"), title: `Interquartile range: ${name} (${s(t.tpMethod)})` };
+  return { ...benchmarkRange(b, "Intercompany pricing"), title: `Interquartile range: ${name} (${s(t.tpMethod)})` };
 }
 
 /** Zelfde tabelopbouw voor IC- en FT-benchmarks (opmaak vastgezet, zie snapshottest). */
@@ -227,6 +230,17 @@ export function ftTerms(t: FinancialTransaction): TableModel {
       ["Subordinated", s(t.subordinated)],
       ["Purpose of loan", s(t.purpose)],
     ],
+  };
+}
+
+/** Meerdere gelijksoortige leningen in één categorie: één regel per lening. */
+export function ftCategoryTerms(items: FinancialTransaction[]): TableModel {
+  const t = items[0];
+  return {
+    title: `${t.category} ${s(t.categoryName ?? t.category)}: terms/conditions`,
+    head: ["#", "Lender", "Borrower", "Currency", "Loan amount", "Interest rate", "Issue date", "Maturity"],
+    rows: items.map((x) => [x.code, s(x.lender), s(x.borrower), s(x.currency), amount(x.principal), percent(x.interestRate), date(x.issueDate), date(x.maturityDate)]),
+    numeric: [4, 5],
   };
 }
 
@@ -271,6 +285,7 @@ export type TableRef =
   | { kind: "abbreviations" | "ic_summary" | "ft_summary" | "ic_volumes" | "ft_volumes" | "entities" | "workforce" | "competitors" | "statements" }
   | { kind: "ic_characterisation" | "ic_method_summary" | "ic_benchmark"; ic: string }
   | { kind: "ft_terms" | "ft_benchmark"; ft: string }
+  | { kind: "ft_category_terms"; category: string }
   | { kind: "legal_chart" | "org_chart" };
 
 /** Lege cellen in de tabel worden "n.a." (behalve witregels, kopregels en bewust lege cellen). */
@@ -307,6 +322,10 @@ function rawTable(d: ClientData, ref: TableRef): TableModel | null {
     case "ft_terms": {
       const t = d.financialTransactions.find((x) => x.key === ref.ft);
       return t ? ftTerms(t) : null;
+    }
+    case "ft_category_terms": {
+      const items = d.financialTransactions.filter((x) => x.category === ref.category);
+      return items.length ? ftCategoryTerms(items) : null;
     }
     case "ft_benchmark": {
       const t = d.financialTransactions.find((x) => x.key === ref.ft);

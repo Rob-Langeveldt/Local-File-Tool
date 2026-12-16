@@ -161,7 +161,7 @@ describe("sectie-indeling", () => {
     }
   });
   it("nummert financiële transacties door na de intercompany-transacties", () => {
-    expect(groups.find((g) => g.id.startsWith("ft:"))?.title).toMatch(/^6\.3\.8 Financial Transaction A1/);
+    expect(groups.find((g) => g.id.startsWith("ft:"))?.title).toMatch(/^6\.3\.8 Financial Transaction A: Long-term loans/);
   });
   it("zet tabellen op de plek van het Word-sjabloon", () => {
     const kinds = (k: string) => sections.find((s) => s.key === k)?.tables?.map((t) => t.kind);
@@ -196,7 +196,7 @@ describe("tabellen", () => {
     const ft = data.financialTransactions[0];
     // Zonder benchmark (oude imports hebben geen ftBenchmarks): standaardtekst en waarschuwing
     expect(buildTable(data, { kind: "ft_benchmark", ft: ft.key })!.note).toMatch(/industry-standard/);
-    const econ = (d: ClientData) => buildSections(d).flatMap((g) => g.sections).find((x) => x.key === `ft:${ft.key}.economic_intro`)!;
+    const econ = (d: ClientData) => buildSections(d).flatMap((g) => g.sections).find((x) => x.key === "ft:cat-a.economic_intro")!;
     expect(econ(data).warning).toMatch(/categorie A/);
     const range = { year: "2025", numberOfCompanies: 40, maximum: 0.07, upperQuartile: 0.056, median: 0.047, lowerQuartile: 0.039, minimum: 0.028, yearsSelected: "2024-2025", comparabilityAdjustments: "No" };
     const d: ClientData = {
@@ -206,11 +206,27 @@ describe("tabellen", () => {
     };
     const t = buildTable(d, { kind: "ft_benchmark", ft: ft.key })!;
     expect(t.title).toBe("Interquartile range: Long-term loans (External CUP)");
-    expect(t.head).toEqual(["", "Interest rate"]);
+    expect(t.head).toEqual(["", "Intercompany pricing"]);
     expect(t.rows.find((r) => r[0] === "Median")?.[1]).toBe("4.70%");
     expect(econ(d).warning).toBeUndefined();
-    const concl = buildSections(d).flatMap((g) => g.sections).find((x) => x.key === `ft:${ft.key}.conclusion`)!;
-    expect(concl.warning).toMatch(/buiten de interkwartielrange/);
+    const concl = buildSections(d).flatMap((g) => g.sections).find((x) => x.key === "ft:cat-a.conclusion")!;
+    expect(concl.warning).toMatch(/A1 \(6,00%\) valt buiten de interkwartielrange/);
+  });
+  it("vat gelijksoortige financiële transacties per categorie samen", () => {
+    const ft = data.financialTransactions[0];
+    const a2 = { ...ft, key: "10000000-0000-4000-8000-000000000002", code: "A2", borrower: "DSB", interestRate: 0.05, secured: "Secured" };
+    const b1 = { ...ft, key: "10000000-0000-4000-8000-000000000003", code: "B1", category: "B", categoryName: "Cash pool" };
+    const d: ClientData = { ...data, financialTransactions: [ft, a2, b1] };
+    const groups = buildSections(d).filter((g) => g.id.startsWith("ft:"));
+    expect(groups.map((g) => g.id)).toEqual(["ft:cat-a", "ft:cat-b"]);
+    expect(groups[0].title).toBe("6.3.8 Financial Transaction A: Long-term loans (2 transactions)");
+    expect(groups[1].title).toBe("6.3.9 Financial Transaction B: Cash pool (DHB → DPB)");
+    const terms = groups[0].sections.find((x) => x.key === "ft:cat-a.terms_intro")!;
+    expect(terms.tables).toEqual([{ kind: "ft_category_terms", category: "A" }]);
+    expect(terms.warning).toMatch(/verschillen in zekerheid/);
+    const t = buildTable(d, { kind: "ft_category_terms", category: "A" })!;
+    expect(t.rows.map((r) => r[0])).toEqual(["A1", "A2"]);
+    expect(groups[1].sections.find((x) => x.key === "ft:cat-b.terms_intro")!.tables).toEqual([{ kind: "ft_terms", ft: b1.key }]);
   });
   it("neemt in Word alleen gebruikte afkortingen op", () => {
     expect(usesAbbreviation("the CUPs and TNMM", "CUP")).toBe(true);
