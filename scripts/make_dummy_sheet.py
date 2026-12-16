@@ -5,7 +5,8 @@ sjabloon (tabbladen, opmaak, dropdowns, afbeeldingen, formules), waarin alleen
 de invoercellen fictieve waarden krijgen. Bewerkt de XML rechtstreeks, zodat
 niets van de opmaak verloren gaat.
 
-Gebruik:  python3 -I scripts/make_dummy_sheet.py sjabloon.xlsx dummy.xlsx
+Gebruik:  python3 -I scripts/make_dummy_sheet.py sjabloon.xlsx dummy.xlsx [--2026]
+          (--2026: variant voor het volgende jaar, om de roll-forward te testen)
 
 Het sjabloon zelf hoort NIET in de repository. De celadressen hieronder volgen
 de versie van het sjabloon van 15 dec 2026 (na scripts/extend_client_sheet.py:
@@ -332,7 +333,24 @@ def set_cell(xml: str, ref: str, value) -> str:
     return xml[: rm.start()] + repl + xml[rm.end():]
 
 
+def as_next_year():
+    """Variant voor het testen van de roll-forward: boekjaar 2026, hogere bedragen,
+    transactie 19 vervangen door een nieuwe transactie en een extra garantie in C."""
+    DATA["intro"]["D16"] = 2026
+    fs = DATA["fs"]
+    fs["I13"] = 2026
+    for k in ("I17", "I18", "I20", "I22", "I24", "I31", "I33", "I35"):
+        fs[k] = round(fs[k] * 1.08)
+    for k, (name, attrs, lines) in enumerate(IC):
+        IC[k] = (name, attrs, [(s_, b_, cur, round(amt * 1.1)) for s_, b_, cur, amt in lines])
+    IC[18] = ("Provision of treasury services", TNMM(4), spread("DFB", 6, 55000))
+    BENCH[19] = bench(2026, 23, 0.09, 0.062, 0.046, 0.031, 0.008, "2023-2025")
+    FT[2][1].append(LOAN("DHB", "DLB", "Netherlands", 1000000, 0.0055, date(2026, 1, 1), date(2028, 12, 31), AI="Guarantee for bank facility", AK="Guarantor", AM="Guarantee"))
+
+
 def main(src, dst):
+    if "--2026" in sys.argv:
+        as_next_year()
     build_cells()
     zin = zipfile.ZipFile(src)
     files = {i.filename: zin.read(i.filename) for i in zin.infolist()}
@@ -370,4 +388,5 @@ def main(src, dst):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2])
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    main(args[0], args[1])
