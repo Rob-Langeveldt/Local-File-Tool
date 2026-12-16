@@ -12,6 +12,9 @@ Bouwt Rob's client data sheet om naar de versie van 15 dec 2026:
   financiële benchmarkblokken: één per categorie A-T (in het sjabloon verwezen
   ze alle tien naar categorie A).
 - Tab "Dropdown data": lijsten 0-20 (aantal transacties) en landen.
+- Intro (16 dec): entiteiten en activiteiten 15 regels (5 zichtbaar, 10
+  ingeklapt), headcount 15 regels (8 zichtbaar, 7 ingeklapt; totaal telt alle 15).
+- Kolom C (transactienaam) op de transactietabbladen breder.
 
 Alles gebeurt rechtstreeks in de XML, zodat opmaak, beveiliging, dropdowns en
 afbeeldingen behouden blijven. De transactieblokken worden opnieuw opgebouwd
@@ -422,6 +425,111 @@ def build_intro(xml, n_countries):
 
 
 # ---------------------------------------------------------------------------
+# Intro: entiteiten, activiteiten en headcount naar 15 regels (Rob, 16 dec)
+# ---------------------------------------------------------------------------
+N_ENT = 15
+
+
+def insert_rows(xml, at, n, template):
+    """Voegt n rijen in vóór rij `at` (kopie van de opmaak van rij `template`)."""
+    start = xml.index("<sheetData>") + len("<sheetData>")
+    end = xml.index("</sheetData>")
+    rows = list(ROW_RE.finditer(xml[start:end]))
+    tpl = next(m for m in rows if int(m.group(1)) == template)
+    tcells = cells_of(tpl.group(3))
+    out = []
+    for m in rows:
+        r = int(m.group(1))
+        if r == at:
+            for i in range(n):
+                nr = at + i
+                out.append(row_xml(nr, row_attrs(tpl.group(2)), [cell(f"{c}{nr}", st) for c, st in tcells.items()]))
+        if r < at:
+            out.append(m.group(0))
+        else:
+            x = copy_row(m.group(0), n)
+            x = re.sub(r"<f([^>]*)>(.*?)</f>", lambda f: "<f" + re.sub(r'ref="([^"]+)"', lambda a: f'ref="{shift_ref_rows(a.group(1), at, n)}"', f.group(1)) + ">" + shift_ref_rows(f.group(2), at, n) + "</f>", x)
+            out.append(x)
+    xml = xml[:start] + "".join(out) + xml[end:]
+    # formules boven het invoegpunt die naar rijen eronder verwijzen
+    head = xml[:start]
+    body = xml[start:xml.index("</sheetData>")]
+    tail = xml[xml.index("</sheetData>"):]
+    body = re.sub(r'(<row r="(\d+)".*?</row>)', lambda m: m.group(1) if int(m.group(2)) >= at else re.sub(r"<f([^>]*)>(.*?)</f>", lambda f: "<f" + f.group(1) + ">" + shift_ref_rows(f.group(2), at, n) + "</f>", m.group(1)), body, flags=re.S)
+    tail = re.sub(r'<mergeCell ref="([^"]+)"/>', lambda m: f'<mergeCell ref="{shift_ref_rows(m.group(1), at, n)}"/>', tail)
+    tail = re.sub(r'sqref="([^"]+)"', lambda m: 'sqref="' + " ".join(shift_ref_rows(p, at, n) for p in m.group(1).split()) + '"', tail)
+    xml = head + body + tail
+    dim = re.search(r'<dimension ref="([A-Z]+\d+):([A-Z]+)(\d+)"/>', xml)
+    if dim:
+        xml = set_dimension(xml, f"{dim.group(1)}:{dim.group(2)}{int(dim.group(3)) + n}")
+    return xml
+
+
+def set_row_cells(xml, r, values, attrs=None):
+    """Zet waarden/formules in bestaande cellen van rij r (opmaak blijft); attrs vervangt de rij-attributen."""
+    m = next(x for x in ROW_RE.finditer(xml) if int(x.group(1)) == r)
+    styles = cells_of(m.group(3))
+    cells = {c: cell(f"{c}{r}", st) for c, st in styles.items()}
+    keep = {cm.group(1): cm.group(0) for cm in CELL_RE.finditer(m.group(3) or "")}
+    cells.update({c: keep[c] for c in keep if c not in values})
+    for c, v in values.items():
+        st = styles.get(c)
+        if isinstance(v, tuple):  # ("f", formule, uitkomst)
+            cells[c] = cell(f"{c}{r}", st, v[2], v[1])
+        else:
+            cells[c] = cell(f"{c}{r}", st, v)
+    new = row_xml(r, attrs if attrs is not None else m.group(2), list(cells.values()))
+    return xml.replace(m.group(0), new, 1)
+
+
+def build_intro_tables(xml):
+    rows = rows_of(xml)
+    # Huidige opbouw controleren (sjabloon 6 dec + rij 17)
+    def text_at(r, col):
+        m = rows.get(r)
+        return m and re.search(r'<c r="%s%d"' % (col, r), m.group(3) or "")
+    if not (text_at(30, "C") and text_at(44, "C") and text_at(74, "C") and re.search(r"<f>SUM\(D67:D74\)</f>", xml)):
+        raise SystemExit("Entiteiten/activiteiten/headcount niet op de verwachte plek; sjabloon gewijzigd?")
+    # van onder naar boven invoegen
+    xml = insert_rows(xml, 75, 7, 74)            # headcount: 8 -> 15 invoerregels
+    xml = insert_rows(xml, 44, N_ENT - 7, 43)    # activiteiten: 7 -> 15
+    xml = insert_rows(xml, 30, N_ENT - 7, 29)    # entiteiten: 7 -> 15
+    d = N_ENT - 7
+    ent0, act0, hc0 = 24, 38 + d, 67 + 2 * d
+    base = lambda a: re.sub(r'\s(hidden|outlineLevel|collapsed)="\d"', "", a)
+    def attrs_for(r, hidden):
+        a = base(rows_of(xml)[r].group(2))
+        return row_attrs(a, hidden=hidden, level=1 if hidden else 0)
+    # entiteiten
+    for n in range(1, N_ENT + 1):
+        r = ent0 + n - 1
+        vals = {"B": n}
+        if n >= 2:
+            vals["C"] = f"Name Legal entity/Tax Payer included ({n - 1})"
+        xml = set_row_cells(xml, r, vals, attrs_for(r, n > 5))
+    r = ent0 + N_ENT
+    xml = set_row_cells(xml, r, {}, row_attrs(base(rows_of(xml)[r].group(2)), collapsed=True))
+    # activiteiten (naam = formule naar de entiteit)
+    for n in range(1, N_ENT + 1):
+        r = act0 + n - 1
+        xml = set_row_cells(xml, r, {"B": n, "C": ("f", f"D{ent0 + n - 1}", "")}, attrs_for(r, n > 5))
+    r = act0 + N_ENT
+    xml = set_row_cells(xml, r, {}, row_attrs(base(rows_of(xml)[r].group(2)), collapsed=True))
+    # headcount: 15 regels, 8 zichtbaar; totaal over alle regels
+    for n in range(1, 16):
+        r = hc0 + n - 1
+        xml = set_row_cells(xml, r, {}, attrs_for(r, n > 8))
+    r = hc0 + 15
+    xml = set_row_cells(xml, r, {}, row_attrs(base(rows_of(xml)[r].group(2)), collapsed=True))
+    xml = re.sub(r"<f>SUM\(D\d+:D\d+\)</f>", f"<f>SUM(D{hc0}:D{hc0 + 14})</f>", xml)
+    return xml
+
+
+def widen_col(xml, col, width):
+    return re.sub(r'<col min="%d" max="%d" width="[^"]*"' % (col, col), f'<col min="{col}" max="{col}" width="{width}"', xml)
+
+
+# ---------------------------------------------------------------------------
 # Dropdown data: aantallen 0-20 (kolom C) en landen (kolom D)
 # ---------------------------------------------------------------------------
 def build_dd(xml, names):
@@ -470,8 +578,12 @@ def main(src, dst):
     g15 = int(re.search(r'<c r="G15"[^>]*><v>(\d+)</v>', x["ft"]).group(1))
     names = countries()
     x["intro"] = build_intro(x["intro"], len(names))
+    x["intro"] = build_intro_tables(x["intro"])
     x["ic"], ic_last = build_ic(x["ic"], g14)
     x["ft"], _ = build_ft(x["ft"], g15)
+    # Kolom C (transactienaam) breder (Rob, 16 dec)
+    x["ic"] = widen_col(x["ic"], 3, "48.7109375")
+    x["ft"] = widen_col(x["ft"], 3, "48.7109375")
     x["bm"], _, _ = build_bm(x["bm"])
     x["dd"] = build_dd(x["dd"], names)
     for k, v in SHEET.items():
