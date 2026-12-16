@@ -222,7 +222,13 @@ describe("tabellen", () => {
     expect(groups[0].title).toBe("6.3.8 Financial Transaction A: Long-term loans (2 transactions)");
     expect(groups[1].title).toBe("6.3.9 Financial Transaction B: Cash pool (DHB → DPB)");
     const terms = groups[0].sections.find((x) => x.key === "ft:cat-a.terms_intro")!;
-    expect(terms.tables).toEqual([{ kind: "ft_category_terms", category: "A" }]);
+    expect(terms.tables).toEqual([{ kind: "ft_category_terms", category: "A" }, { kind: "ft_category_other_terms", category: "A" }]);
+    const other = buildTable(d, { kind: "ft_category_other_terms", category: "A" })!;
+    expect(other.head).toEqual(["#", "Interest rate type", "Secured", "Subordinated", "Purpose of loan"]);
+    expect(other.rows.map((r) => r[2])).toEqual([NA, "Secured"]);
+    const sameTerms = buildTable({ ...d, financialTransactions: [ft, { ...a2, secured: null }] }, { kind: "ft_category_other_terms", category: "A" })!;
+    expect(sameTerms.title).toMatch(/applicable to all loans/);
+    expect(sameTerms.rows[1]).toEqual(["Secured:", NA]);
     expect(terms.warning).toMatch(/verschillen in zekerheid/);
     const t = buildTable(d, { kind: "ft_category_terms", category: "A" })!;
     expect(t.rows.map((r) => r[0])).toEqual(["A1", "A2"]);

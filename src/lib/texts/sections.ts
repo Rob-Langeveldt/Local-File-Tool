@@ -205,7 +205,9 @@ function ftSections(data: ClientData, cat: FtCategory): SectionDef[] {
     S("std.ft.terms_intro", {
       key: `${p}.terms_intro`,
       ...v,
-      tables: [many ? { kind: "ft_category_terms", category: cat.category } : { kind: "ft_terms", ft: first.key }],
+      tables: many
+        ? [{ kind: "ft_category_terms", category: cat.category }, { kind: "ft_category_other_terms", category: cat.category }]
+        : [{ kind: "ft_terms", ft: first.key }],
       warning: differs.length
         ? `De transacties in categorie ${cat.category} verschillen in ${differs.join(", ")}. Ze worden samen behandeld; controleer of ze echt gelijksoortig zijn, en zet ze anders in de sheet in een eigen categorie.`
         : undefined,

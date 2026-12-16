@@ -252,6 +252,30 @@ export function ftCategoryTerms(items: FinancialTransaction[]): TableModel {
   };
 }
 
+/**
+ * Overige voorwaarden onder de groepstabel (Rob, 16 dec): één keer als ze voor alle
+ * leningen gelijk zijn, anders per lening.
+ */
+export function ftCategoryOtherTerms(items: FinancialTransaction[]): TableModel {
+  const t = items[0];
+  const fields: [string, (x: FinancialTransaction) => string][] = [
+    ["Interest rate type:", (x) => s(x.fixedFloating)],
+    ["Secured:", (x) => s(x.secured)],
+    ["Subordinated", (x) => s(x.subordinated)],
+    ["Purpose of loan", (x) => s(x.purpose)],
+  ];
+  const name = `${t.category} ${s(t.categoryName ?? t.category)}`;
+  const same = fields.every(([, f]) => new Set(items.map(f)).size === 1);
+  if (same) {
+    return { title: `${name}: other terms (applicable to all loans)`, head: [], rows: fields.map(([label, f]) => [label, f(t)]) };
+  }
+  return {
+    title: `${name}: other terms per loan`,
+    head: ["#", "Interest rate type", "Secured", "Subordinated", "Purpose of loan"],
+    rows: items.map((x) => [x.code, ...fields.map(([, f]) => f(x))]),
+  };
+}
+
 /** Operating margin alleen tonen als die tussen 0% en 50% ligt (grenzen niet inbegrepen). */
 export function operatingMarginShown(v: number | null): boolean {
   return v !== null && v > 0 && v < 0.5;
@@ -293,7 +317,7 @@ export type TableRef =
   | { kind: "abbreviations" | "ic_summary" | "ft_summary" | "ic_volumes" | "ft_volumes" | "entities" | "workforce" | "competitors" | "statements" }
   | { kind: "ic_characterisation" | "ic_method_summary" | "ic_benchmark"; ic: string }
   | { kind: "ft_terms" | "ft_benchmark"; ft: string }
-  | { kind: "ft_category_terms"; category: string }
+  | { kind: "ft_category_terms" | "ft_category_other_terms"; category: string }
   | { kind: "legal_chart" | "org_chart" };
 
 /** Lege cellen in de tabel worden "n.a." (behalve witregels, kopregels en bewust lege cellen). */
@@ -331,9 +355,11 @@ function rawTable(d: ClientData, ref: TableRef): TableModel | null {
       const t = d.financialTransactions.find((x) => x.key === ref.ft);
       return t ? ftTerms(t) : null;
     }
-    case "ft_category_terms": {
+    case "ft_category_terms":
+    case "ft_category_other_terms": {
       const items = d.financialTransactions.filter((x) => x.category === ref.category);
-      return items.length ? ftCategoryTerms(items) : null;
+      if (!items.length) return null;
+      return ref.kind === "ft_category_terms" ? ftCategoryTerms(items) : ftCategoryOtherTerms(items);
     }
     case "ft_benchmark": {
       const t = d.financialTransactions.find((x) => x.key === ref.ft);
