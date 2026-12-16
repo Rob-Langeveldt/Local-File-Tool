@@ -143,7 +143,8 @@ export default async function DossierPage({ params, searchParams }: PageProps<"/
       </Card>
 
       <Card title="Dossiergegevens">
-        <StatusForm id={dossier.id} status={dossier.status} version={dossier.version} disabled={!holdsLock} />
+        {/* key: na opslaan opnieuw opbouwen, anders zet React de keuzelijst terug op de oude beginwaarde */}
+        <StatusForm key={`${dossier.status}:${dossier.version}`} id={dossier.id} status={dossier.status} version={dossier.version} disabled={!holdsLock} />
       </Card>
 
       {holdsLock && !frozen ? (
